@@ -36,7 +36,7 @@ object RuntimeMaintenanceGate {
         try {
             // The timeout bounds admission only, not process creation. Keep ownership in
             // the outer finally: timeout/cancellation can win immediately after acquire.
-            kotlinx.coroutines.withTimeout(10_000) {
+            val admission = kotlinx.coroutines.withTimeoutOrNull(10_000) {
                 while (!admitted) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     synchronized(monitor) {
@@ -49,7 +49,11 @@ object RuntimeMaintenanceGate {
                     }
                     if (!admitted) kotlinx.coroutines.delay(10)
                 }
+                Unit
             }
+            // Only our admission deadline is a launch failure. Parent cancellation
+            // propagates unchanged, rather than being mistaken for a retryable error.
+            check(admission != null) { "Timed out waiting for runtime writer" }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             return block()
         } finally {

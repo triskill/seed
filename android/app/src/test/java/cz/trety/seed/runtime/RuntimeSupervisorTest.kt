@@ -28,6 +28,39 @@ import java.util.concurrent.atomic.AtomicInteger
 class RuntimeSupervisorTest {
 
     @Test
+    fun writerAdmissionTimeoutPublishesFailureAndKeepsRetryConsumerAlive() = runTest {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val writer = Thread { RuntimeMaintenanceGate.withWriter { entered.countDown(); release.await() } }
+        val handle = FakeProotHandle()
+        var starts = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, {
+            RuntimeMaintenanceGate.withStartupWriter { starts++; handle }
+        }, { flowOf(HealthState.Healthy("up")) })
+        writer.start()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            supervisor.startOrRetry()
+            runCurrent()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(HealthState.Unhealthy("Timed out waiting for runtime writer"), supervisor.health.value)
+            assertEquals(0, starts)
+            release.countDown()
+            writer.join(5000)
+            assertFalse(writer.isAlive)
+            supervisor.startOrRetry()
+            runCurrent()
+            assertEquals(1, starts)
+            assertEquals(HealthState.Healthy("up"), supervisor.health.value)
+        } finally {
+            release.countDown()
+            writer.join(5000)
+            supervisor.stop()
+        }
+    }
+
+    @Test
     fun quiesceRetainsOwnershipAcrossStopTimeoutAndRetriesExitProof() = runTest {
         val handle = FakeProotHandle(exitOnDestroy = false)
         val supervisor = RuntimeSupervisor(backgroundScope, { handle }, { emptyFlow() })
