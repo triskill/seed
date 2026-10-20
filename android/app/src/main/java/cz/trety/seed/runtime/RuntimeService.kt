@@ -116,7 +116,7 @@ class RuntimeService : Service() {
     private fun createSupervisor(): RuntimeSupervisor = RuntimeSupervisor(
             scope = serviceScope,
             startProcess = {
-                RuntimeMaintenanceGate.withWriter {
+                RuntimeMaintenanceGate.withStartupWriter {
                 check(!maintenanceOnly) { "Runtime is frozen for Restore" }
                 recoverRuntimeRestore(File(filesDir, LINUX_DIRECTORY))
                 val nativeProot = NativeProot.resolve(applicationInfo.nativeLibraryDir)

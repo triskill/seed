@@ -1,5 +1,6 @@
 package cz.trety.seed.runtime
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -12,6 +13,7 @@ object RuntimeMaintenanceGate {
     private fun publishActive() { mutableActive.value = excluded || frozen }
     private var excluded = false
     private var writing = false
+    private var writerThread: String? = null
     private var frozen = false
     private var runtimeOwned = false
     fun markRuntimeOwned() = synchronized(monitor) { runtimeOwned = true }
@@ -20,10 +22,39 @@ object RuntimeMaintenanceGate {
     fun resumeWriters() = synchronized(monitor) { frozen = false; publishActive() }
     fun <T> withWriter(block: () -> T): T {
         synchronized(monitor) {
-            check(!excluded && !frozen && !writing) { "Runtime writer or maintenance in progress" }
+            check(!excluded && !frozen && !writing) {
+                "Runtime writer or maintenance in progress (excluded=$excluded, frozen=$frozen, writing=$writing, owner=$writerThread)"
+            }
             writing = true
+            writerThread = Thread.currentThread().name
         }
-        try { return block() } finally { synchronized(monitor) { writing = false } }
+        try { return block() } finally { synchronized(monitor) { writing = false; writerThread = null } }
+    }
+    /** Startup alone may wait for an ordinary writer, never for maintenance. */
+    suspend fun <T> withStartupWriter(block: suspend () -> T): T {
+        var admitted = false
+        try {
+            // The timeout bounds admission only, not process creation. Keep ownership in
+            // the outer finally: timeout/cancellation can win immediately after acquire.
+            kotlinx.coroutines.withTimeout(10_000) {
+                while (!admitted) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    synchronized(monitor) {
+                        check(!excluded && !frozen) { "Runtime maintenance in progress" }
+                        if (!writing) {
+                            writing = true
+                            writerThread = Thread.currentThread().name
+                            admitted = true
+                        }
+                    }
+                    if (!admitted) kotlinx.coroutines.delay(10)
+                }
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            return block()
+        } finally {
+            if (admitted) synchronized(monitor) { writing = false; writerThread = null }
+        }
     }
     suspend fun <T> exclusive(allowFrozen: Boolean = false, block: suspend () -> T): T = maintenance.withLock {
         synchronized(monitor) {
