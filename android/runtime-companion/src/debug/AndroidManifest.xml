@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="cz.trety.seed.permission.RUNTIME_PROBE" android:protectionLevel="signature" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="cz.trety.seed" /></queries>
+    <application android:extractNativeLibs="true">
+        <service android:name="cz.trety.seed.probe.ProbeService" android:exported="true" android:permission="cz.trety.seed.permission.RUNTIME_PROBE" />
+    </application>
+</manifest>

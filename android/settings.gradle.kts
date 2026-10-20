@@ -25,4 +25,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Seed"
-include(":app")
+include(":app", ":runtime-contract", ":runtime-companion", ":probe-untrusted")

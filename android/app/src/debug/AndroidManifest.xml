@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="cz.trety.seed.permission.RUNTIME_PROBE" />
+    <queries><package android:name="cz.trety.seed.runtime" /></queries>
     <application>
         <activity android:name="cz.trety.seed.ui.app.RotationFixtureActivity" android:configChanges="orientation|screenSize|screenLayout" android:exported="false" />
     </application>
