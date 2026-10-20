@@ -12,7 +12,10 @@ for raw in sys.stdin:
     command = request.get("type")
     if command == "delay":
         time.sleep(2)
-    if command == "get_available_models":
+    if command == "prompt" and len(sys.argv) > 1:
+        response = {"id": request_id, "type": "response", "command": command,
+                    "success": False, "error": sys.argv[1]}
+    elif command == "get_available_models":
         data = {"models": [{"provider": "openai", "id": "gpt-test", "name": "Test", "reasoning": True, "input": ["text"], "contextWindow": 100, "maxTokens": 10}]}
         response = {"id": request_id, "type": "response", "command": command, "success": True, "data": data}
     else:

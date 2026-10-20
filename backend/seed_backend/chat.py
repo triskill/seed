@@ -37,7 +37,7 @@ from typing import Any, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from seed_backend.orchestrator import Orchestrator
+from seed_backend.orchestrator import Orchestrator, PiConfigurationError
 from seed_backend.pi_runner import PiRunnerNotRunning
 
 log = logging.getLogger(__name__)
@@ -225,6 +225,14 @@ async def _handle_user_message(
     try:
         accepted = (await orchestrator.accept_user_message(request_id, text)
                     if wants_ack else (await orchestrator.send_to_middleman(text)) is None)
+    except PiConfigurationError:
+        # This constant is safe; raw Pi errors may contain credentials.
+        log.warning('chat: Pi configuration required')
+        if wants_ack:
+            await websocket.send_text(json.dumps({'type': 'user_ack', 'requestId': request_id,
+                                                  'accepted': False, 'reason': PiConfigurationError.message}))
+        else:
+            await orchestrator._broadcast({'type': 'error', 'message': PiConfigurationError.message})
     except Exception:
         log.warning("chat: middleman prompt rejected", exc_info=True)
         if wants_ack:
