@@ -29,6 +29,7 @@ internal class RuntimeSupervisor(
     private var handle: ProotHandle? = null
     private val retiredHandles = mutableListOf<ProotHandle>()
     private var restartPending = false
+    private var pendingCommandGeneration: Long? = null
     private val commandJob = scope.launch { processCommands() }
 
     val health: StateFlow<HealthState> = mutableHealth.asStateFlow()
@@ -40,8 +41,9 @@ internal class RuntimeSupervisor(
     /** Queues startup/retry work in [scope] and returns without spawning on the caller thread. */
     fun startOrRetry() {
         synchronized(lifecycleLock) {
-            if (terminal.get() || restartPending) return
+            if (terminal.get() || pendingCommandGeneration != null) return
             generation += 1
+            pendingCommandGeneration = generation
             mutableHealth.value = HealthState.Unknown
             commands.trySend(Command(generation))
         }
@@ -54,6 +56,7 @@ internal class RuntimeSupervisor(
             generation += 1
             mutableHealth.value = HealthState.Unknown
             restartPending = true
+            pendingCommandGeneration = generation
             commands.trySend(Command(generation, restart = true))
         }
     }
@@ -128,7 +131,14 @@ internal class RuntimeSupervisor(
                         }
                     }
                 } finally {
-                    if (command.restart) synchronized(lifecycleLock) { restartPending = false }
+                    synchronized(lifecycleLock) {
+                        // Restart can supersede a queued/in-flight ordinary request.
+                        // Its predecessor must not reopen admission for the newer command.
+                        if (pendingCommandGeneration == commandGeneration) {
+                            pendingCommandGeneration = null
+                            if (command.restart) restartPending = false
+                        }
+                    }
                 }
             }
         } finally {
