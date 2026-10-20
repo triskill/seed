@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin/Android services, Binder/AIDL, Android Keystore, existing PRoot/Node/Pi/Python runtime, TypeScript Pi extension, Gradle multi-application build.
 
-**Status:** Planning only. User approved the security goal, not the two-app installation UX. Companion distribution and pinned-Pi integration are mandatory feasibility/approval gates. No production security claim until device adversarial tests pass.
+**Status:** Implementation in progress on `plan/provider-key-isolation`. User approved two installed apps and subsequently directed acceptance on the connected physical ARM64 phone, deferring emulator testing. Task 1's physical feasibility and review are complete; emulator coverage is not claimed and the x86 download failure is not a blocker for this approved scope. Play delivery/signing and pinned-Pi integration remain mandatory gates before production migration/release. No production security claim until device adversarial tests pass.
 
 ---
 
@@ -72,7 +72,7 @@ Record failures before modifying executable code. Runtime and device validation 
 
 1. Write device tests expecting distinct UIDs, denied trusted-file access, rejected unsigned callers, and no shared UID. Use a canary file, never a real key.
 2. Run the new tests before the companion exists; record failure.
-3. Build minimal signature-protected companion probe; install both APKs. Prove descendant execution, PRoot/ptrace, PTY and network feasibility on supported ARM64 physical hardware and emulator.
+3. Build minimal signature-protected companion probe; install both APKs. Prove descendant execution, PRoot/ptrace, PTY and network feasibility on the connected ARM64 physical phone. Emulator coverage is deferred by explicit user direction; do not claim x86 acceptance.
 4. Document two-package installation/update/uninstall/version-mismatch UX and current Play policy/delivery constraints. Do not assume one AAB can install two independent app identities or silently install a companion. Obtain user approval before migrating the product.
 5. If companion distribution is unacceptable, STOP and investigate isolatedProcess as a separate spike: prove executable/rootfs access, ptrace, PTY, descendants and networking. Do not silently fall back to same-UID execution.
 6. Rerun tests; commit `spike: prove separate-UID runtime and record distribution gate`.

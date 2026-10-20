@@ -126,4 +126,8 @@ Independent quality re-review approved commit `4644c4e` for the debug spike with
 
 One parent verification attempt initially failed all three app boundary tests because companion instrumentation teardown had uninstalled its target; `adb ... pm path cz.trety.seed.runtime` confirmed it was absent. Reinstalling the companion after its instrumentation suite resolved the setup failure; the subsequent boundary and outsider suites passed. Follow the reproduction sequence above, which requires that reinstall explicitly. No test assertion or runtime code was weakened.
 
-Task 1 remains partially complete: physical-device evidence is verified; emulator acceptance is blocked. Task 2 and production migration have not started. Resume after locating the exact checksum-verified archived artifacts, or approving a separately reviewed pinned dependency update and rerunning the emulator gate. Two-app Play delivery/signing and pinned Pi adapter gates also remain outstanding.
+At this checkpoint Task 1 was partially complete and Task 2 had not started. Emulator acceptance was blocked by the missing artifact. No emulator pass is claimed.
+
+## User-approved scope revision
+
+The user subsequently directed: emulator testing is not needed now; continue using the real connected Android device. Physical ARM64 feasibility and its independent review satisfy Task 1 for this implementation scope. The x86 download failure remains recorded for future emulator work but no longer blocks Task 2. Emulator compatibility is unverified, not waived into a passing result. Two-app Play delivery/signing, pinned Pi adapter feasibility, and production adversarial testing remain gates before migration/release.
