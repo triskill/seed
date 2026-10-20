@@ -70,10 +70,27 @@ class RuntimeStartupWriterTest {
                 var entered = false
                 val startup = async { runCatching { RuntimeMaintenanceGate.withStartupWriter { entered = true } } }
                 advanceUntilIdle()
-                assertTrue(startup.await().exceptionOrNull() is TimeoutCancellationException)
+                val failure = startup.await().exceptionOrNull()
+                assertTrue(failure is IllegalStateException)
+                assertEquals("Timed out waiting for runtime writer", failure?.message)
                 val cancelled = launch { RuntimeMaintenanceGate.withStartupWriter { entered = true } }
                 runCurrent()
                 cancelled.cancelAndJoin()
+                assertFalse(entered)
+            }
+        }
+        assertEquals(42, RuntimeMaintenanceGate.withWriter { 42 })
+    }
+
+    @Test fun parentTimeoutWhileWaitingRemainsCancellation() {
+        heldWriter {
+            runTest {
+                var entered = false
+                val startup = async {
+                    runCatching { withTimeout(100) { RuntimeMaintenanceGate.withStartupWriter { entered = true } } }
+                }
+                advanceUntilIdle()
+                assertTrue(startup.await().exceptionOrNull() is TimeoutCancellationException)
                 assertFalse(entered)
             }
         }
