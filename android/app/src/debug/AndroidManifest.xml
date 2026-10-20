@@ -1,7 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="cz.trety.seed.permission.PROVIDER_INFERENCE" android:protectionLevel="signature" />
     <uses-permission android:name="cz.trety.seed.permission.RUNTIME_PROBE" />
-    <queries><package android:name="cz.trety.seed.runtime" /></queries>
+    <uses-permission android:name="cz.trety.seed.permission.RUNTIME_CONTROL" />
+    <uses-permission android:name="cz.trety.seed.permission.PROVIDER_INFERENCE" />
+    <queries><package android:name="cz.trety.seed.runtime" /><package android:name="cz.trety.seed.probe.outsider" /></queries>
     <application>
+        <!-- Repeat main's existing type: AGP 8.10 lint examines the unmerged debug manifest. -->
+        <service android:name="cz.trety.seed.runtime.RuntimeService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="cz.trety.seed.security.DeathTokenFixtureService" android:process=":ipcOwner" android:exported="false" />
+        <service android:name="cz.trety.seed.security.InferenceIpcFixtureService" android:exported="true" android:permission="cz.trety.seed.permission.PROVIDER_INFERENCE" />
+        <!-- Deliberately unprotected DEBUG-only entry exercises verifier independently of bind permission. -->
+        <service android:name="cz.trety.seed.security.VerifierIpcFixtureService" android:exported="true" />
         <activity android:name="cz.trety.seed.ui.app.RotationFixtureActivity" android:configChanges="orientation|screenSize|screenLayout" android:exported="false" />
     </application>
 </manifest>

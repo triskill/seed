@@ -255,7 +255,7 @@ dependencies {
     implementation(files(termuxOutput.map { it.file("terminal-emulator-0.118.3.aar") }).builtBy(rebuildTermuxAar))
 
     // Debug / tooling (not packaged in release builds).
-    debugImplementation(project(":runtime-contract"))
+    implementation(project(":runtime-contract"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 

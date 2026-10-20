@@ -384,7 +384,7 @@ verify-python-static:  ## run incremental Python lint and type checks
 	@.venv/bin/mypy --follow-imports=skip --ignore-missing-imports backend/seed_backend/config.py backend/seed_backend/flask_manager.py backend/seed_backend/process_env.py webapp/seed_app/app.py
 
 verify-android:  ## run Android JVM unit tests and debug lint (no device)
-	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :runtime-contract:testDebugUnitTest :runtime-contract:lintDebug
 
 .PHONY: clean
 clean:  ## clean android build outputs, python caches, logs

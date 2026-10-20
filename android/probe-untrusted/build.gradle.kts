@@ -2,6 +2,8 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 val fixtureKey = layout.buildDirectory.file("fixture-signing/outsider.jks")
 val generateFixtureKey by tasks.registering(Exec::class) {
     outputs.file(fixtureKey)
+    // Build-script edits invalidate Gradle task history; never replace an installed fixture's signer.
+    onlyIf { !fixtureKey.get().asFile.exists() }
     doFirst {
         fixtureKey.get().asFile.parentFile.mkdirs()
         commandLine("keytool", "-genkeypair", "-keystore", fixtureKey.get().asFile, "-storepass", "android", "-keypass", "android", "-alias", "outsider", "-dname", "CN=Seed unrelated test fixture", "-keyalg", "RSA", "-validity", "3650", "-noprompt")
@@ -17,4 +19,4 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 tasks.matching { it.name.startsWith("validateSigning") }.configureEach { dependsOn(generateFixtureKey) }
-dependencies { androidTestImplementation("androidx.test.ext:junit:1.2.1"); androidTestImplementation("androidx.test:runner:1.6.1") }
+dependencies { debugImplementation(project(":runtime-contract")); androidTestImplementation("androidx.test.ext:junit:1.2.1"); androidTestImplementation("androidx.test:runner:1.6.1") }
