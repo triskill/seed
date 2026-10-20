@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin/Android services, Binder/AIDL, Android Keystore, existing PRoot/Node/Pi/Python runtime, TypeScript Pi extension, Gradle multi-application build.
 
-**Status:** Implementation in progress on `plan/provider-key-isolation`. User approved two installed apps and subsequently directed acceptance on the connected physical ARM64 phone, deferring emulator testing. Task 1's physical feasibility and review are complete; emulator coverage is not claimed and the x86 download failure is not a blocker for this approved scope. Play delivery/signing and pinned-Pi integration remain mandatory gates before production migration/release. No production security claim until device adversarial tests pass.
+**Status:** Implementation in progress on `plan/provider-key-isolation`. User approved two installed apps and subsequently directed acceptance on the connected physical ARM64 phone, deferring emulator testing. Tasks 1–2 physical feasibility, IPC foundations and independent reviews are complete for API 33; emulator coverage is not claimed and the x86 download failure is not a blocker for this approved scope. See `docs/reports/provider-ipc-verification.md` for the corrected server-owned channel contract and 26 phone tests. Native vault/broker, executed Pi adapter integration, production UID migration and credential cutover are not yet implemented. Play delivery/signing and pinned-Pi integration remain mandatory gates before production migration/release. No production security claim until device adversarial tests pass.
 
 ---
 
