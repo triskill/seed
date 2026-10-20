@@ -15,7 +15,7 @@ Recommended distribution: two separately built applications and two Play listing
 - Instrumentation creates `files/provider-isolation-canary` in the trusted application's private directory. Companion derives that exact path from PackageManager; the test verifies path equality and that the trusted app can still read its synthetic contents after the remote probe. Companion service performs a real `Os.open`; a host shell descendant separately attempts `cat` and must fail. No canary contents are returned.
 - Private storage is hidden by Android app-data mount isolation on this phone: the observed service errno is **ENOENT (2)**, not EACCES. Tests accept explicit EACCES/EPERM/ENOENT and require the owner-side positive read, exact path and failed child read. This proves access is unavailable, not that this device specifically returns a DAC permission error. PRoot also translates inaccessible paths to ENOENT; guest denial must not be presented as an independent EACCES result.
 - Host descendant and PRoot Python/fork descendant inspect `/proc/self/status` kernel UID, not PRoot's virtualized root `getuid()`. Guest checks actual fork/wait, canary unavailability, real `pty.openpty()`/isatty/write/read with select timeout, and real loopback TCP connect/send/receive. Successful PRoot execution establishes its required tracing path works, not unrestricted ptrace access to other apps.
-- Rootfs extraction is into companion cache only and deleted afterward. The fixed probe has bounded subprocess waits and closes process streams. Neither instrumentation class launches Seed activity or starts its existing runtime service.
+- Each invocation exclusively allocates a distinct companion-cache directory. Deletion is checked and occurs only after process cleanup is confirmed. See the review-fix evidence below for timeout/reaping/drain verification and residual limitations. Neither instrumentation suite launches Seed activity or starts its existing runtime service.
 - The outsider uses a real APK with an independently generated key under its ignored `build/fixture-signing/` directory. Tests assert actual signature mismatch and denied permission, then require Android to reject explicit service binding with SecurityException. This is not shell-only evidence. No signing key is committed; public fixture password `android` is not a credential.
 
 ## Test-first evidence and results
@@ -41,7 +41,10 @@ From this worktree's `android/` directory, with SDK, copied ignored ARM64 assets
 ```sh
 export ANDROID_HOME=/home/borbot/android-sdk
 export ANDROID_SERIAL=ZY22G56BVM
-# Deliberately separate commands: install must finish before testing.
+# Companion-owned lifecycle tests may remove their target at completion.
+./gradlew :runtime-companion:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=cz.trety.seed.probe.ProbeProcessCleanupTest
+# Deliberately separate commands: install must finish before trusted-app testing.
 ./gradlew :runtime-companion:installDebug
 ./gradlew :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=cz.trety.seed.security.RuntimeUidIsolationTest
@@ -72,6 +75,43 @@ AVD `seed_provider_isolation`, Android 14/API 34 default x86_64, is booted as `e
 - [Cross-process Binder/AIDL](https://developer.android.com/develop/background-work/services/aidl)
 - [Android application sandbox](https://developer.android.com/privacy-and-security/app-sandbox)
 - [Multiple APK support](https://developer.android.com/google/play/publishing/multiple-apks): not a mechanism for silently installing two application identities.
-- [Play signing guidance](https://support.google.com/googleplay/android-developer/answer/12085295): distinguish upload and installed app-signing identity.
+- [Play App Signing](https://developer.android.com/studio/publish/app-signing#app-signing-google-play): distinguish upload and installed app-signing identity.
+- [REQUEST_INSTALL_PACKAGES policy](https://support.google.com/googleplay/android-developer/answer/12085295): do not assume companion installation qualifies for this restricted permission.
 
-Self-review checked the fixed protocol, debug-only manifest/source/assets boundaries, exact canary path and owner-read control, real Binder caller checks, unrelated signer assertion, child/guest kernel identity, resource cleanup, unchanged production runtime, and release artifact absence of probe payload. Independent production security review remains required later.
+## Important quality-review fixes and new physical evidence
+
+The initial physical/spec evidence passed review; this section supersedes the initial test count and cleanup implementation descriptions above. Parent's corrected official signing/policy references were preserved.
+
+### Meaningful red before lifecycle fixes
+
+- `/tmp/provider-isolation-review-red-timeout.log`: a new companion instrumentation test invoked the original private `execute()` via reflection with a deliberately stuck shell and known child. After its original 60-second timeout, unjoined stdout/stderr threads threw uncaught `InterruptedIOException: read interrupted by close() on another thread`, crashing the instrumentation process. This is a runtime cleanup failure, not a missing helper/compiler error.
+- `/tmp/provider-isolation-review-red-concurrency.log` and `...-red-concurrency-logcat.log`: two synchronized real Binder transactions used the same canary. The original shared `cache/isolation-probe` raced: logcat records `DirectoryNotEmptyException` while deleting `rootfs/bin` and failed executable-mode application during the other extraction. The focused concurrency test failed.
+
+### Fixes
+
+- Service uses an exclusively created, unique `isolation-probe-*` cache root per call. The response reports its opaque directory name and `runtimeCleaned` only after checked deletion and nonexistence. Concurrent calls do not share a process runner or rootfs. Tests require distinct names and cleanup confirmation for both calls against the same canary.
+- Internal **debug-only** `ProbeProcessRunner` replaces the old private executor. A shell receipt/acknowledgement captures actual kernel PID/UID/start ticks before exec can fork. During execution it records observed same-UID descendants by kernel parent relationship. Cleanup signals only these exact revalidated UID/start-time identities, preferring PRoot's installed QUIT cleanup handler; forced cleanup has bounded waits. The direct Java process is waited/reaped on success, nonzero exit and timeout. Known descendants must no longer execute (gone, identity replaced, or zombie), and both named output-drain threads must be joined. Expected teardown IO interruptions are caught, not uncaught thread crashes. Failure to confirm cleanup is reported and the guest root is retained, never deleted as though safe. No process-name kills or external command/path API were added.
+- Both service and client ARM64 skip branches were removed. All packaged architectures must actually execute the guest and report `guestOk`; missing/mismatched libraries/rootfs now fail. This is architecture-independent code, **not new emulator evidence**.
+- Canary creation uses exclusive `createNewFile()` inside cleanup protection and refuses collisions before writing/binding. Only the creating test deletes it. A dedicated collision test verifies a preexisting synthetic file is neither overwritten nor deleted.
+- Extraction uses a cooperative 120-second coroutine timeout. Each subprocess has a 60-second execution timeout (shorter internal test timeouts), plus explicit bounded graceful/forced termination and drain joins.
+
+### Green: Moto G32 / Android 13 / ARM64 only
+
+All device commands set `ANDROID_SERIAL=ZY22G56BVM` and an explicit instrumentation class:
+
+- `:runtime-companion:connectedDebugAndroidTest`, class `cz.trety.seed.probe.ProbeProcessCleanupTest`: **3 passed**, covering normal/nonzero exit, forced host timeout with a TERM/QUIT-ignoring parent and child, and a deliberately stuck PRoot Python plus fork that both ignore TERM/QUIT. Kernel PID/start ticks were captured before timeout; tests require those exact processes to stop and no new drain threads to remain before checked root deletion.
+- `:app:connectedDebugAndroidTest`, class `cz.trety.seed.security.RuntimeUidIsolationTest`: **3 passed**, covering separate-UID boundary, two concurrent Binder calls with independent cleaned roots, and preexisting canary preservation. Guest execution is unconditional.
+- `:probe-untrusted:connectedDebugAndroidTest`, class `cz.trety.seed.outsider.OutsiderDenialTest`: **1 passed**, real wrong-signer APK rejection.
+- **382 app JVM tests passed**, focused app/companion debug/release/outsider lint passed, and companion release assembly passed. Release artifact reinspection confirms no probe service class, assets or native payload.
+
+Representative kernel evidence from the final green lifecycle run: direct PRoot PID 27248/start ticks 414163545/UID 10463 was reaped; stuck guest PIDs 27253/414163551 and 27256/414163573 stopped before root deletion; output drains joined. Host timeout identities 27259/414164104 and 27264/414164108 also stopped. The concurrent calls reported separate roots `isolation-probe-350956340337683234` and `isolation-probe-7614952819678690807`, each `cleaned=true`, with real guest execution. Per-test logcat retains complete observations; Android may change UIDs/PIDs on subsequent reinstallations.
+
+Logs: `/tmp/provider-isolation-review-green-cleanup.log`, `...-green-install.log`, `...-green-boundary.log`, `...-green-outsider.log`, `...-lint.log`. The first green cleanup iteration exposed Android Process.destroy* closing pipes during forced teardown; this expected IO interruption is now classified during cleanup while still requiring joined threads. That intermediate failing run is superseded by the green logs.
+
+### Explicit residual spike limitations
+
+The process helper is a fixed-fixture feasibility harness, not a production malicious-process supervisor. Observed descendants are identity-checked; the tests independently capture and verify the deliberately persistent guest/fork identities. Polling `/proc` is not proof against arbitrary descendants that fork/reparent between snapshots, nor against hidden/uncertain identities. Production process ownership/lifecycle design remains a later gate. Cleanup failures retain the unique root for explicit investigation; no broad cache cleanup is attempted.
+
+The extraction timeout is cooperative: blocking kernel/filesystem IO, `/proc` inspection, stream close, or recursive deletion is not given a hard real-time deadline. There is no hard overall Binder transaction deadline/admission limit in this debug spike. Production cancellation/backpressure and lifecycle bounds remain Task 2/later work. Unsupported/emulator assets must fail, never silently skip. The parent is separately preparing matching x86_64 assets; **this change did not touch that checkout or run emulator tests**. Emulator UID/guest/PTY/network evidence remains missing here.
+
+Self-review checked fixed protocol and debug-only boundaries, per-call roots and sibling-excluding process ownership, owner-read/path controls, collision preservation, real Binder checks, unrelated signer, unconditional guest execution, timeout/reaping/drain behavior, checked fail-closed cleanup, unchanged production runtime and release payload absence. Independent production security review remains required later.

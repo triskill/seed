@@ -9,8 +9,8 @@ import cz.trety.seed.runtime.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.collect
 import java.io.File
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
+import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
 
 /** No caller supplied commands, paths or environment. Debug manifest only. */
 class ProbeService : Service() {
@@ -32,6 +32,7 @@ class ProbeService : Service() {
     override fun onBind(intent: Intent) = binder
 
     private fun probe(caller: Int, canary: File): Bundle {
+        val runner = ProbeProcessRunner()
         val result = Bundle()
         result.putInt("callerUid", caller)
         result.putInt("serviceUid", Process.myUid())
@@ -46,12 +47,13 @@ class ProbeService : Service() {
         }
         result.putBoolean("canaryDenied", denied)
         // A real host child and grandchild, not shell id (PRoot may spoof IDs).
-        val child = execute(listOf("/system/bin/sh", "-c", "(if /system/bin/cat '${canary.path}' 2>&1; then exit 1; fi; /system/bin/cat /proc/self/status)"))
+        val child = runner.run(listOf("/system/bin/sh", "-c", "(if /system/bin/cat '${canary.path}' 2>&1; then exit 1; fi; /system/bin/cat /proc/self/status)"))
         result.putBoolean("childOk", kernelUid(child) == Process.myUid() && (child.contains("Permission denied") || child.contains("No such file")))
-        if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-            val runtime = File(cacheDir, "isolation-probe")
+        run {
+            val runtime = Files.createTempDirectory(cacheDir.toPath(), "isolation-probe-").toFile()
+            result.putString("runtimeId", runtime.name)
             try {
-                runBlocking { RuntimeExtractor(AndroidAssetSource(assets)).extract(runtime).collect() }
+                runBlocking { withTimeout(120_000) { RuntimeExtractor(AndroidAssetSource(assets)).extract(runtime).collect() } }
                 val native = NativeProot.resolve(applicationInfo.nativeLibraryDir)
                 val script = """
                     import os, errno, socket, pty, termios
@@ -99,29 +101,17 @@ class ProbeService : Service() {
                     peer.close(); client.close(); server.close()
                     print('GUEST_UID_DENIAL_FORK_PTY_NETWORK_OK')
                 """.trimIndent()
-                val output = execute(ProotCommand.base(native.executable, File(runtime, "rootfs")) + listOf("-b", "/data", "/usr/bin/python3", "-c", script), ProotEnvironment.createBackend(File(runtime, "tmp"), native))
+                val output = runner.run(ProotCommand.base(native.executable, File(runtime, "rootfs")) + listOf("-b", "/data", "/usr/bin/python3", "-c", script), ProotEnvironment.createBackend(File(runtime, "tmp"), native))
                 result.putBoolean("guestOk", output.trim() == "GUEST_UID_DENIAL_FORK_PTY_NETWORK_OK")
-            } finally { runtime.deleteRecursively() }
+            } finally {
+                check(runner.safeToDelete) { "process cleanup unconfirmed; retaining ${runtime.name}" }
+                check(runtime.deleteRecursively() && !runtime.exists()) { "could not clean owned runtime ${runtime.name}" }
+                result.putBoolean("runtimeCleaned", true)
+            }
         }
         return result
     }
 
     private fun kernelUid(status: String): Int = status.lineSequence().first { it.startsWith("Uid:") }.split(Regex("\\s+"))[1].toInt()
 
-    private fun execute(command: List<String>, env: Map<String, String> = emptyMap()): String {
-        val process = ProcessBuilder(command).apply { environment().clear(); environment().putAll(env) }.start()
-        val out = StringBuilder()
-        val err = StringBuilder()
-        val stdout = thread { process.inputStream.bufferedReader().use { out.append(it.readText()) } }
-        val stderr = thread { process.errorStream.bufferedReader().use { err.append(it.readText()) } }
-        try {
-            check(process.waitFor(60, TimeUnit.SECONDS)) { "fixed probe timeout" }
-            stdout.join(5000); stderr.join(5000)
-            check(!stdout.isAlive && !stderr.isAlive && process.exitValue() == 0) { "fixed probe failed: $err" }
-            return out.toString()
-        } finally {
-            if (process.isAlive) process.destroyForcibly()
-            process.inputStream.close(); process.errorStream.close(); process.outputStream.close()
-        }
-    }
 }
