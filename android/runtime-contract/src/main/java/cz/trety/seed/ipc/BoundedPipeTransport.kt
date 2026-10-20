@@ -14,56 +14,66 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Bounded byte-transport foundation, NOT an inference handler or payload parser.
- * Takes ownership of pipe ends and reopens PRIVATE nonblocking descriptions. Never run on Binder/UI.
+/** Server-owned byte-copy foundation, NOT an inference handler or parser.
+ * Allocates two pipes; only input-WRITE/output-READ ends ever leave this library.
+ * Client ends have distinct open-file descriptions from private server ends. No incoming-FD API.
  * Cancellation/disconnect is cooperative with <=50ms poll intervals; no blocking stream IO.
  */
 class BoundedPipeTransport : Closeable {
-    class Work internal constructor() { private val cancelled = AtomicBoolean(); fun cancel() { cancelled.set(true) }; internal fun cancelled() = cancelled.get() }
+    private class Work { private val cancelled = AtomicBoolean(); fun cancel() { cancelled.set(true) }; fun cancelled() = cancelled.get() }
+    class Transfer internal constructor(val channel: InferenceChannel, private val cancelWork: () -> Unit) {
+        fun cancel() = cancelWork()
+    }
     private val active = mutableSetOf<Work>()
     private var closed = false
     private val executor = ThreadPoolExecutor(Limits.INFLIGHT, Limits.INFLIGHT, 0, TimeUnit.MILLISECONDS,
         SynchronousQueue(), { r -> Thread(r, "ipc-pipe").apply { isDaemon = true } })
 
-    /** callback is local, must not block; receipt is not a provider-work acknowledgement. No queue. */
-    @Synchronized fun copy(input: ParcelFileDescriptor, output: ParcelFileDescriptor, inputLimit: Long,
-        outputLimit: Long, timeoutMillis: Long, complete: (Status) -> Unit): Work? {
-        fun reject(status: Status): Work? { closeEnds(input, output); complete(status); return null }
+    /** Authenticate before calling. Local callback must not block. Zero queued jobs.
+     * Caller must marshal channel with RETURN_VALUE or close it and cancel on reply failure.
+     * All server ends remain private, including during rejection/allocation failure.
+     */
+    @Synchronized fun open(inputLimit: Long, outputLimit: Long, timeoutMillis: Long,
+        complete: (Status) -> Unit): Transfer {
+        fun reject(status: Status): Transfer { complete(status); return Transfer(InferenceChannel(status)) {} }
         if (closed) return reject(Status.CANCELLED)
-        // Public fcntlInt is API 30+. Older devices fail closed; never use blocking fallback IO.
         if (android.os.Build.VERSION.SDK_INT < 30) return reject(Status.UNAVAILABLE)
-        if (inputLimit !in 0..Limits.INPUT_BYTES || outputLimit !in 1..Limits.OUTPUT_BYTES || timeoutMillis !in 1..Limits.WORK_MILLIS) return reject(Status.LIMIT_EXCEEDED)
+        if (inputLimit !in 0..Limits.INPUT_BYTES || outputLimit !in 1..Limits.OUTPUT_BYTES || timeoutMillis !in 1..Limits.WORK_MILLIS || active.size >= Limits.INFLIGHT) return reject(Status.LIMIT_EXCEEDED)
+        val allocated = mutableListOf<ParcelFileDescriptor>()
         val work = Work()
+        val channel: InferenceChannel
+        val input: Array<ParcelFileDescriptor>
+        val output: Array<ParcelFileDescriptor>
+        try {
+            input = ParcelFileDescriptor.createPipe().also { allocated.addAll(it) }
+            output = ParcelFileDescriptor.createPipe().also { allocated.addAll(it) }
+            nonblocking(input[0], O_RDONLY); nonblocking(output[1], O_WRONLY)
+            channel = InferenceChannel(Status.OK.ordinal, input[1], output[0], work::cancel)
+        } catch (_: Exception) { allocated.forEach { runCatching { it.close() } }; return reject(Status.IO_ERROR) }
         active.add(work)
         try {
             executor.execute {
-                val status = try { transfer(work, input, output, inputLimit, outputLimit, timeoutMillis) }
+                val status = try { transferBytes(work, input[0].fileDescriptor, output[1].fileDescriptor, inputLimit, outputLimit, timeoutMillis) }
                     catch (_: Exception) { Status.IO_ERROR }
-                try { closeEnds(input, output) } finally { synchronized(this) { active.remove(work) } }
+                // Includes any still-unmarshalled client copies (e.g. abandoned/failed reply).
+                runCatching { channel.close() }
+                runCatching { input[0].close() }; runCatching { output[1].close() }
+                synchronized(this) { active.remove(work) }
                 complete(status)
             }
-        } catch (_: RejectedExecutionException) { active.remove(work); return reject(Status.LIMIT_EXCEEDED) }
-        return work
-    }
-    private fun closeEnds(input: ParcelFileDescriptor, output: ParcelFileDescriptor) {
-        try { input.close() } finally { output.close() }
+        } catch (_: RejectedExecutionException) {
+            active.remove(work); allocated.forEach { runCatching { it.close() } }
+            return reject(Status.LIMIT_EXCEEDED)
+        }
+        return Transfer(channel, work::cancel)
     }
     @android.annotation.TargetApi(30)
-    private fun prepare(owned: ParcelFileDescriptor, access: Int): FileDescriptor {
+    private fun nonblocking(owned: ParcelFileDescriptor, access: Int) {
         require(S_ISFIFO(Os.fstat(owned.fileDescriptor).st_mode))
         val flags = Os.fcntlInt(owned.fileDescriptor, F_GETFL, 0)
         require(flags and O_ACCMODE == access)
-        // dup() shares mutable status flags with the hostile sender. Reopening this already-owned
-        // pipe creates an independent open-file description; no caller-chosen pathname is accepted.
-        return Os.open("/proc/self/fd/${owned.fd}", access or O_NONBLOCK or O_CLOEXEC, 0)
-    }
-    private fun transfer(work: Work, input: ParcelFileDescriptor, output: ParcelFileDescriptor, inputLimit: Long, outputLimit: Long, timeout: Long): Status {
-        val source = prepare(input, O_RDONLY)
-        try {
-            val sink = prepare(output, O_WRONLY)
-            try { return transferBytes(work, source, sink, inputLimit, outputLimit, timeout) }
-            finally { Os.close(sink) }
-        } finally { Os.close(source) }
+        // This end is newly created here and is NEVER marshalled or exposed to a client.
+        Os.fcntlInt(owned.fileDescriptor, F_SETFL, flags or O_NONBLOCK)
     }
     private fun transferBytes(work: Work, input: FileDescriptor, output: FileDescriptor, inputLimit: Long, outputLimit: Long, timeout: Long): Status {
         val deadline = SystemClock.elapsedRealtime() + timeout
@@ -76,6 +86,9 @@ class BoundedPipeTransport : Closeable {
                 val poll = StructPollfd().apply { this.fd = fd; this.events = events.toShort() }
                 try { Os.poll(arrayOf(poll), minOf(50L, maxOf(1L, deadline - SystemClock.elapsedRealtime())).toInt()) }
                 catch (e: ErrnoException) { if (e.errno != EINTR) return Status.IO_ERROR }
+                // Cancellation/deadline may occur while poll wakes for peer closure. Do not
+                // misreport that EOF as successful work (notably failed return marshalling).
+                stop()?.let { return it }
                 if (poll.revents.toInt() and (POLLERR or POLLNVAL) != 0) return Status.IO_ERROR
                 if (poll.revents.toInt() and (events or POLLHUP) != 0) return null
             }
@@ -84,7 +97,7 @@ class BoundedPipeTransport : Closeable {
             ready(input, POLLIN)?.let { return it }
             val n = try { Os.read(input, buffer, 0, minOf(buffer.size.toLong(), inputLimit - count + 1).toInt()) }
                 catch (e: ErrnoException) { if (e.errno == EAGAIN || e.errno == EINTR) continue else return Status.IO_ERROR }
-            if (n == 0) return Status.OK
+            if (n == 0) return stop() ?: Status.OK
             count += n
             if (count > inputLimit || count > outputLimit) return Status.LIMIT_EXCEEDED
             var offset = 0

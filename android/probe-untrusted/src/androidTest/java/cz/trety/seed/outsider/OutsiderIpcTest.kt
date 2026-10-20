@@ -37,14 +37,10 @@ class OutsiderIpcTest {
             val provider = IProviderInference.Stub.asInterface(binder)
             assertEquals(Status.DENIED.ordinal, provider.openSession(1, Binder()).statusCode)
             assertEquals(Status.DENIED.ordinal, provider.closeSession(1, "spoofed-session").statusCode)
-            val input = ParcelFileDescriptor.createPipe(); val output = ParcelFileDescriptor.createPipe()
-            try {
-                assertEquals(Status.DENIED.ordinal, provider.submit(InferenceRequest(1, "spoofed", "r", "g", "p", "m", 1, 1, 100), input[0], output[1]).statusCode)
-                input[0].close(); output[1].close()
-                val poll = android.system.StructPollfd().apply { fd = output[0].fileDescriptor; events = android.system.OsConstants.POLLIN.toShort() }
-                assertTrue(android.system.Os.poll(arrayOf(poll), 2000) > 0)
-                assertEquals(0, android.system.Os.read(output[0].fileDescriptor, ByteArray(1), 0, 1))
-            } finally { input.forEach { it.close() }; output.forEach { it.close() } }
+            provider.submit(InferenceRequest(1, "spoofed", "r", "g", "p", "m", 1, 1, 100)).use { channel ->
+                assertEquals(Status.DENIED.ordinal, channel.statusCode)
+                assertNull(channel.inputWrite); assertNull(channel.outputRead)
+            }
         } finally { context.unbindService(connection) }
     }
 }

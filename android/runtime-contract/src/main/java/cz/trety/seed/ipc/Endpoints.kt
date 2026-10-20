@@ -1,7 +1,6 @@
 package cz.trety.seed.ipc
 
 import android.os.IBinder
-import android.os.ParcelFileDescriptor
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -59,21 +58,12 @@ class ProviderInferenceEndpoint(private val verify: () -> Int) : IProviderInfere
         StrictTransactions.provider(this, code, data, reply, flags) ?: super.onTransact(code, data, reply, flags)
     private val sessions = Sessions()
     override fun openSession(version: Int, owner: IBinder?) = authenticated(verify) { sessions.open(it, version, owner) }
-    override fun submit(request: InferenceRequest?, input: ParcelFileDescriptor?, output: ParcelFileDescriptor?): IpcResult {
-        try {
-            return authenticated(verify) { uid ->
-                val validation = request?.validate() ?: Status.MALFORMED
-                val status = when {
-                    validation != Status.OK -> validation
-                    input == null || output == null -> Status.MALFORMED
-                    else -> sessions.check(uid, request!!.version, request.sessionId)
-                }
-                IpcResult(if (status == Status.OK) Status.UNAVAILABLE else status)
-            }
-        } finally {
-            // Received descriptor copies are ALWAYS owned here, including denied/malformed calls.
-            try { input?.close() } finally { output?.close() }
-        }
+    override fun submit(request: InferenceRequest?): InferenceChannel {
+        val uid = try { verify() } catch (_: SecurityException) { return InferenceChannel(Status.DENIED) }
+        val validation = request?.validate() ?: Status.MALFORMED
+        val status = if (validation != Status.OK) validation else sessions.check(uid, request!!.version, request.sessionId)
+        // No grant, allocation, or provider work until Task 4. Never accepts caller-created FDs.
+        return InferenceChannel(if (status == Status.OK) Status.UNAVAILABLE else status)
     }
     override fun cancel(version: Int, sessionId: String?, requestId: String?) = authenticated(verify) { uid ->
         val status = sessions.check(uid, version, sessionId)

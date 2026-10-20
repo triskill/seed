@@ -20,9 +20,9 @@ private fun <T> decode(input: Parcel, body: () -> T): T {
     if (input.dataPosition() != start + size) throw BadParcelableException("Unknown IPC fields")
     return result
 }
-private fun Parcel.id(): String {
+private fun Parcel.id(max: Int = Limits.ID_CHARS): String {
     val value = readString() ?: throw BadParcelableException("Missing IPC identifier")
-    if (value.length > Limits.ID_CHARS) throw BadParcelableException("Oversized IPC identifier")
+    if (value.length > max) throw BadParcelableException("Oversized IPC identifier")
     return value
 }
 
@@ -50,7 +50,7 @@ class InferenceRequest(
 ) : Parcelable {
     fun validate(): Status = when {
         version != Limits.VERSION -> Status.VERSION_MISMATCH
-        listOf(sessionId, requestId, grantId, providerId, modelId).any { !Limits.id(it) } -> Status.MALFORMED
+        listOf(sessionId, requestId, grantId, providerId).any { !Limits.id(it) } || !Limits.model(modelId) -> Status.MALFORMED
         inputBytes < 0 || outputBytes < 1 || timeoutMillis < 1 -> Status.MALFORMED
         inputBytes > Limits.INPUT_BYTES || outputBytes > Limits.OUTPUT_BYTES || timeoutMillis > Limits.WORK_MILLIS -> Status.LIMIT_EXCEEDED
         else -> Status.OK
@@ -64,7 +64,7 @@ class InferenceRequest(
     override fun toString() = "InferenceRequest(redacted)"
     companion object {
         @JvmField val CREATOR = object : Parcelable.Creator<InferenceRequest> {
-            override fun createFromParcel(input: Parcel) = decode(input) { InferenceRequest(input.readInt(), input.id(), input.id(), input.id(), input.id(), input.id(), input.readLong(), input.readLong(), input.readLong()) }
+            override fun createFromParcel(input: Parcel) = decode(input) { InferenceRequest(input.readInt(), input.id(), input.id(), input.id(), input.id(), input.id(Limits.MODEL_CHARS), input.readLong(), input.readLong(), input.readLong()) }
             override fun newArray(size: Int) = arrayOfNulls<InferenceRequest>(size)
         }
     }
