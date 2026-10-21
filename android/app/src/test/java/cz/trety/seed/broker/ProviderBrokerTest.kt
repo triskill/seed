@@ -77,6 +77,66 @@ class ProviderBrokerTest {
             }
         }
     }
+    @Test fun prefixWriteThenExceptionPoisonsAllFurtherWrites() {
+        assertWriteFailurePoisonsChannel(deliverSuccess = false)
+    }
+    @Test fun fullyDeliveredSuccessThenExceptionCannotAppendError() {
+        assertWriteFailurePoisonsChannel(deliverSuccess = true)
+    }
+    private fun assertWriteFailurePoisonsChannel(deliverSuccess: Boolean) {
+        MockWebServer().use { server ->
+            val delta = if (deliverSuccess) "{}" else "{\"content\":\"first frame\"}"
+            server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":$delta,\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+            server.start()
+            val s = InferenceGrantStore({ System.nanoTime() / 1000000 })
+            val g = s.issue(42,"s","openrouter","m",System.nanoTime()/1000000+5000,10,8,80,1)!!
+            val source = Channel()
+            val output = java.io.ByteArrayOutputStream()
+            val attempts = java.util.concurrent.atomic.AtomicInteger()
+            val cancelled = AtomicBoolean()
+            val closed = AtomicBoolean()
+            val heldDuringCancel = AtomicBoolean()
+            val heldDuringClose = AtomicBoolean()
+            fun capacityStillHeld(): Boolean {
+                val premature = s.reserve(42,"s",g,"capacity-probe","openrouter","m")
+                premature?.close()
+                return premature == null
+            }
+            val broken = object : BrokerChannel {
+                override fun read(buffer: ByteArray) = source.read(buffer)
+                override fun write(bytes: ByteArray) {
+                    if (attempts.incrementAndGet() == 1) {
+                        output.write(bytes,0,if (deliverSuccess) bytes.size else 7)
+                        throw java.io.IOException("SYNTHETIC_WRITE_FAILURE")
+                    }
+                    // A later write would succeed: only poisoned work can prevent corruption.
+                    output.write(bytes)
+                }
+                override fun cancel() {
+                    if (cancelled.compareAndSet(false,true)) heldDuringCancel.set(capacityStillHeld())
+                }
+                override fun close() {
+                    heldDuringClose.set(capacityStillHeld())
+                    closed.set(true)
+                }
+            }
+            ProviderBroker(s,{_,_->true},OpenRouterClient.forTest(keys,server.url("/"),BrokerConfig())).use { b ->
+                assertTrue(b.submit(42,request(g,output=65536,deadline=2000),broken))
+                complete(b)
+                assertEquals("no channel writes after the first write failure",1,attempts.get())
+                assertTrue(cancelled.get()); assertTrue(closed.get())
+                assertTrue(heldDuringCancel.get()); assertTrue(heldDuringClose.get())
+                assertTrue(output.size()<=65536)
+                val text = output.toString("UTF-8")
+                assertFalse(text.contains("\"type\":\"error\""))
+                if (deliverSuccess) assertEquals("{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",text)
+                else assertEquals(7,output.size())
+                val afterExit = s.reserve(42,"s",g,"capacity-probe","openrouter","m")
+                assertNotNull("worker exit releases concurrency",afterExit)
+                afterExit!!.close()
+            }
+        }
+    }
     @Test fun globalParallelismAndUidBoundCancellation() {
         MockWebServer().use { server -> server.start()
             val s=InferenceGrantStore({System.nanoTime()/1000000}); val g=grant(s)

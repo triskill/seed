@@ -63,7 +63,9 @@ internal class ProviderBroker(private val grants: InferenceGrantStore,
                     val bytes = event.toByteArray(Charsets.UTF_8)
                     if (bytes.size > request.outputBytes-output) throw BrokerFailure()
                     // Charge the WHOLE frame before IO: partial write failures must not create extra error capacity.
-                    output += bytes.size; channel.write(bytes)
+                    output += bytes.size
+                    try { channel.write(bytes) }
+                    catch (_: Exception) { work.stop(); throw BrokerFailure() }
                     if (!valid(work)) throw BrokerFailure()
                     work.progress = clock()
                 }
