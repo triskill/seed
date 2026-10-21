@@ -2,7 +2,7 @@
 
 ## Status
 
-Source fixes and automated verification are complete on `plan/provider-key-isolation`. **Final physical-device verification is pending:** Moto G32 `ZY22G56BVM` disconnected before the DNS admission fix could be installed. The last installed diagnostic build still used the failing synchronous startup admission; do not interpret it as the final fixed APK.
+Source fixes and automated verification are complete on `plan/provider-key-isolation`. The phone initially disconnected before final verification. **Subsequent user-reported functional acceptance:** after testing the branch again, startup worked, an OpenRouter key was added, and a simple real task succeeded. This closes the user-visible deployment/chat debugging checkpoint; an independent three-cold-start capture was not performed and this is not adversarial credential-isolation evidence. Preserve this now-configured installation during further development.
 
 The original checkout remains `main` at `264f03a`; running plain `make run-phone-test` there does not build these branch fixes. After reconnecting, build/install the fixed branch with:
 
@@ -39,4 +39,4 @@ Fresh parent verification: `make verify` passed **320 Python, 397 app JVM and 3 
 
 Device operations in this diagnosis were log/metadata reads, non-destructive `am force-stop`, `install -r`, activity starts, and health probes. No `pm clear`, uninstall, restore/reset or instrumented test task was run. Target-removing instrumentation is inappropriate for a configured personal installation. Credential-state comparison after the final update is still pending because the device disconnected.
 
-Resume physical verification after reconnecting: install the final APK as an update; run three cold starts and require `/health` with `flask=up` without manual Retry; inspect fresh per-process logs; verify the actionable rejection while unconfigured without printing keys; confirm credential/workspace preservation. Then have the user configure a provider/model and verify real chat. Do not claim the phone startup or authenticated chat is fixed until those checks succeed.
+The original independent verification checklist was: install the final APK as an update; run three cold starts and require `/health` with `flask=up` without manual Retry; inspect fresh per-process logs; verify actionable unconfigured rejection without printing keys; confirm credential/workspace preservation. User follow-up now confirms working startup and authenticated OpenRouter chat. The repeated cold-start capture and independent preservation comparison remain unexecuted; do not reset/reconfigure the working personal installation merely to repeat synthetic tests.
