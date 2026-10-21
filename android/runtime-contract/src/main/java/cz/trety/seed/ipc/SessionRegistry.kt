@@ -34,7 +34,14 @@ class SessionRegistry(
     }
     @Synchronized private fun retire(id: String) {
         val entry = entries.remove(id) ?: return
-        try { entry.unlink() } finally { entry.retired() }
+        // Removal owns retirement exactly once, including reentrant death/close callbacks.
+        // A broken Binder unlink must not skip cancellation, nor may either ordinary
+        // failure escape into shutdown's batch or suppress subsequent scheduled reaps.
+        try {
+            try { entry.unlink() } catch (_: Exception) { }
+        } finally {
+            try { entry.retired() } catch (_: Exception) { }
+        }
     }
     @Synchronized fun reap() { entries.filterValues { it.expires <= clock() }.keys.toList().forEach(::retire) }
     @Synchronized fun shutdown() { stopped = true; entries.keys.toList().forEach(::retire) }

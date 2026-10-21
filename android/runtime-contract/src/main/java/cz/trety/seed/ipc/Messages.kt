@@ -78,7 +78,11 @@ class IpcResult(val statusCode: Int, val sessionId: String = "", val callerUid: 
     override fun toString() = "IpcResult(status=$statusCode)"
     companion object {
         @JvmField val CREATOR = object : Parcelable.Creator<IpcResult> {
-            override fun createFromParcel(input: Parcel) = decode(input) { IpcResult(input.readInt(), input.id(), input.readInt()) }
+            override fun createFromParcel(input: Parcel) = decode(input) {
+                val status = input.readInt()
+                if (status !in Status.values().indices) throw BadParcelableException("Invalid result status")
+                IpcResult(status, input.id(), input.readInt())
+            }
             override fun newArray(size: Int) = arrayOfNulls<IpcResult>(size)
         }
     }

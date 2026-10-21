@@ -9,7 +9,7 @@ import cz.trety.seed.ipc.*
 class InferenceIpcFixtureService : Service() {
     private lateinit var endpoint: ProviderInferenceEndpoint
     private val transport = BoundedPipeTransport()
-    @Volatile private var result = -1
+    private val results = FixtureGenerationResult()
     private var transfer: BoundedPipeTransport.Transfer? = null
     override fun onCreate() { super.onCreate(); endpoint = ProviderInferenceEndpoint(CallerVerifier(this)::verify) }
     private val fixture = object : Binder() {
@@ -23,10 +23,11 @@ class InferenceIpcFixtureService : Service() {
                 FIRST_CALL_TRANSACTION -> {
                     val mode = data.readInt()
                     require(mode in 0..3 && data.dataAvail() == 0)
+                    // Supersede before cancellation: an old callback can run immediately.
+                    val completed = results.begin()
                     transfer?.cancel()
-                    result = -1
                     val opened = transport.open(Limits.INPUT_BYTES, Limits.OUTPUT_BYTES,
-                        if (mode == 1 || mode == 3) 500 else 5000) { result = it.ordinal }
+                        if (mode == 1 || mode == 3) 500 else 5000) { completed(it.ordinal) }
                     transfer = opened
                     try {
                         response.writeNoException(); response.writeInt(Process.myUid())
@@ -37,7 +38,7 @@ class InferenceIpcFixtureService : Service() {
                 }
                 FIRST_CALL_TRANSACTION + 1 -> {
                     require(data.dataAvail() == 0)
-                    response.writeNoException(); response.writeInt(result)
+                    response.writeNoException(); response.writeInt(results.read())
                 }
                 FIRST_CALL_TRANSACTION + 2 -> {
                     require(data.dataAvail() == 0)

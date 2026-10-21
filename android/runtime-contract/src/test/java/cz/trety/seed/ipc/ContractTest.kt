@@ -41,6 +41,98 @@ class ContractTest {
         assertNull(sessions.open(10, { callback -> callback(); {} }))
         sessions.shutdown()
     }
+    @Test fun shutdownIsolatesBothHooksAndRetiresEverySessionExactlyOnce() {
+        val sessions = SessionRegistry()
+        val deaths = mutableListOf<() -> Unit>()
+        val retired = IntArray(3)
+        val unlinked = IntArray(3)
+        repeat(3) { index ->
+            sessions.open(10, { death ->
+                deaths += death
+                ({ unlinked[index]++; if (index == 0) throw IllegalStateException("unlink") })
+            }, { retired[index]++; if (index == 0) throw IllegalStateException("retired") })!!
+        }
+        sessions.shutdown()
+        sessions.shutdown()
+        deaths.forEach { it() }
+        assertArrayEquals(intArrayOf(1, 1, 1), retired)
+        assertArrayEquals(intArrayOf(1, 1, 1), unlinked)
+        assertNull(sessions.open(10, { {} }))
+    }
+    @Test fun throwingRetiredHookDoesNotAbortExpiryBatch() {
+        var now = 0L
+        val sessions = SessionRegistry(clock = { now }, ttlMillis = 10)
+        var retired = 0
+        repeat(3) { index -> sessions.open(10, { {} }, {
+            retired++; if (index == 0) throw IllegalStateException("retired")
+        })!! }
+        now = 11
+        sessions.reap()
+        assertEquals(3, retired)
+    }
+    @Test fun scheduledExpirySurvivesThrowingHooksAndReapsFutureSessions() {
+        val now = java.util.concurrent.atomic.AtomicLong(0)
+        val sessions = SessionRegistry(clock = now::get, ttlMillis = 10)
+        val first = java.util.concurrent.CountDownLatch(1)
+        val second = java.util.concurrent.CountDownLatch(1)
+        val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        sessions.open(10, { { throw IllegalStateException("unlink") } }, {
+            first.countDown(); throw IllegalStateException("retired")
+        })!!
+        try {
+            now.set(11)
+            timer.scheduleWithFixedDelay({ sessions.reap() }, 0, 5, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue(first.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            sessions.open(10, { {} }, { second.countDown() })!!
+            now.set(22)
+            assertTrue("future scheduled reap must still run", second.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally { timer.shutdownNow(); sessions.shutdown() }
+    }
+    @Test fun deathAndCloseIsolateHooksAndFatalErrorsStillEscape() {
+        val sessions = SessionRegistry()
+        var death: (() -> Unit)? = null
+        var retired = 0
+        sessions.open(10, { callback -> death = callback; { throw IllegalStateException() } }, { retired++ })!!
+        death!!(); death!!()
+        val next = sessions.open(10, { {} }, { retired++; throw IllegalStateException() })!!
+        assertTrue(sessions.close(10, next))
+        assertFalse(sessions.close(10, next))
+        assertEquals(2, retired)
+        val fatal = object : VirtualMachineError() {}
+        val id = sessions.open(10, { { throw fatal } }, { retired++ })!!
+        try { sessions.close(10, id); fail("fatal error swallowed") } catch (error: VirtualMachineError) { assertSame(fatal, error) }
+        assertEquals(3, retired)
+        sessions.shutdown()
+    }
+    @Test fun concurrentDeathCloseAndShutdownRetireExactlyOnceWithReentrantHook() {
+        val sessions = SessionRegistry()
+        var death: (() -> Unit)? = null
+        val retired = java.util.concurrent.atomic.AtomicInteger()
+        val unlinked = java.util.concurrent.atomic.AtomicInteger()
+        val id = sessions.open(10, { callback ->
+            death = callback
+            ({ unlinked.incrementAndGet(); callback(); throw IllegalStateException() })
+        }, { retired.incrementAndGet(); sessions.shutdown(); throw IllegalStateException() })!!
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            val tasks = listOf<() -> Unit>({ death!!() }, { sessions.close(10, id); Unit }, { sessions.shutdown() })
+                .map { action -> pool.submit { start.await(); action() } }
+            start.countDown()
+            tasks.forEach { it.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(1, retired.get())
+            assertEquals(1, unlinked.get())
+        } finally { pool.shutdownNow(); sessions.shutdown() }
+    }
+    @Test fun fatalRetiredHookIsNotSwallowed() {
+        val sessions = SessionRegistry()
+        val fatal = object : VirtualMachineError() {}
+        val id = sessions.open(10, { {} }, { throw fatal })!!
+        try { sessions.close(10, id); fail("fatal error swallowed") }
+        catch (error: VirtualMachineError) { assertSame(fatal, error) }
+        assertFalse(sessions.close(10, id))
+        sessions.shutdown()
+    }
     @Test fun metadataNeverAppearsInToString() {
         val request = InferenceRequest(1, "sensitive", "sensitive", "sensitive", "sensitive", "sensitive", 1, 1, 100)
         assertFalse(request.toString().contains("sensitive"))
