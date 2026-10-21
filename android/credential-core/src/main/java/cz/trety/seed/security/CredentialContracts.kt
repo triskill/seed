@@ -10,7 +10,12 @@ interface CredentialSettings {
 
 /** Trusted native use only. This public callback is NOT a process/UID security boundary. */
 interface TrustedCredentialUse {
-    /** Borrowed bytes are cleared on exit (including exceptional exit); do not retain/copy them. */
+    /** Borrowed bytes are cleared on exit, including exceptional exit; never retain the buffer.
+     * A short trusted native callback may derive scoped authentication-header copies needed by
+     * the private provider client. No network/streaming IO inside this callback (vault lock held).
+     * Do not log, persist, expose to worker/UI, or retain copies beyond the request lifecycle.
+     * JVM/client internal immutable copies cannot be guaranteed erased.
+     */
     fun use(providerId: String, block: (ByteArray) -> Unit): CredentialResult
 }
 enum class CredentialResult { OK, INVALID_PROVIDER, INVALID_SECRET, EMPTY, UNAVAILABLE }
