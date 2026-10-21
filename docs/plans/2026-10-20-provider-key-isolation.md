@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin/Android services, Binder/AIDL, Android Keystore, existing PRoot/Node/Pi/Python runtime, TypeScript Pi extension, Gradle multi-application build.
 
-**Status:** Implementation in progress on `plan/provider-key-isolation`. User approved two installed apps and subsequently directed acceptance on the connected physical ARM64 phone, deferring emulator testing. Tasks 1–2 physical feasibility, IPC foundations and independent reviews are complete for API 33; emulator coverage is not claimed and the x86 download failure is not a blocker for this approved scope. See `docs/reports/provider-ipc-verification.md` for the corrected server-owned channel contract and 26 phone tests. Native vault/broker, executed Pi adapter integration, production UID migration and credential cutover are not yet implemented. Play delivery/signing and pinned-Pi integration remain mandatory gates before production migration/release. No production security claim until device adversarial tests pass.
+**Status:** Implementation in progress on `plan/provider-key-isolation`. User approved two installed apps and subsequently directed acceptance on the connected physical ARM64 phone, deferring emulator testing. Tasks 1–2 physical feasibility, IPC foundations and independent reviews are complete for API 33; emulator coverage is not claimed and the x86 download failure is not a blocker for this approved scope. See `docs/reports/provider-ipc-verification.md` for the corrected server-owned channel contract and 26 phone tests. An additive native vault/core and isolated synthetic probe are now implemented and independently reviewed (`50ab8ed`, 7 core JVM and 8 phone-probe tests). Active Settings routing, broker, executed Pi adapter integration, production UID migration and credential cutover remain unimplemented. Continue with `docs/plans/2026-10-21-provider-isolation-remaining.md`, which stages vault development separately from protected Settings activation to preserve the working OpenRouter setup. Play delivery/signing and pinned-Pi integration remain mandatory gates before production migration/release. No production security claim until device adversarial tests pass.
 
 ---
 
@@ -88,6 +88,8 @@ Record failures before modifying executable code. Runtime and device validation 
 5. Run `cd android && ./gradlew :app:testDebugUnitTest :runtime-contract:testDebugUnitTest`; device assertions run through `:app:connectedDebugAndroidTest` after installing test APKs. Commit `feat: define authenticated runtime IPC contracts`.
 
 ### Task 3: Add native credential vault and trusted settings path
+
+**Execution update:** additive vault/core/probe (3a) is complete; active native Settings routing (3b) is deferred until the broker/adapter/companion cutover. Follow the remaining-work plan instead of breaking legacy chat or copying vaulted credentials back into Pi.
 
 **Files:** create `android/app/src/main/java/cz/trety/seed/security/{CredentialVault,ProviderRegistry}.kt`; modify settings UI/ViewModel and `data/AndroidSettingsRepo.kt`; create `android/app/src/test/java/cz/trety/seed/security/CredentialVaultTest.kt` and device vault tests; update `SettingsViewModelTest.kt`.
 
