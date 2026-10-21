@@ -256,6 +256,8 @@ dependencies {
 
     // Debug / tooling (not packaged in release builds).
     implementation(project(":runtime-contract"))
+    // Additive only: legacy OpenRouter routing remains unchanged until atomic cutover.
+    implementation(project(":credential-core"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
