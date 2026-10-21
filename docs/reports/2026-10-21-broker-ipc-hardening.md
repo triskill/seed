@@ -53,6 +53,10 @@ Final XML results:
 
 Lint is not warning-free. `git diff --check` passes.
 
+## Independent review and parent verification
+
+Independent specification/code-quality review approved `64ceae8` with no Important bugs found after reading all nine changed files and checking the functional red/green evidence. Parent explicitly reran `:runtime-contract:testDebugUnitTest --rerun`; all 9 tests passed (`/tmp/broker-ipc-parent-verify.log`). Approval covers source/host hardening, not execution of the platform Parcel tests below.
+
 ## Deferred platform gate and safety
 
 No Robolectric dependency/platform Parcel runtime is configured for existing JVM tests. Do not interpret Android stub-JVM compilation or unit-test success as platform Parcel acceptance. `android/credential-probe/src/androidTest/java/cz/trety/seed/security/IpcResultParcelDeviceTest.kt` supplies **two compile-checked, unexecuted** real-Parcel tests: negative/minimum/boundary/maximum unknown statuses must throw `BadParcelableException`, and every known status must round-trip. The probe has an androidTest-only runtime-contract dependency; these tests use no service bindings, files, keys, or upstream. Their actual red/green platform execution remains deferred while the phone is disconnected. Do not run the configured personal app's instrumentation suites to close this gate.

@@ -75,7 +75,15 @@ For every code task: write regression tests, observe meaningful red, implement m
 
 ## Batch 2 — bounded native OpenRouter broker
 
+**Execution boundary:** keep the production endpoint unavailable and the existing Settings/runtime untouched. Implement a native broker kernel with injected, trusted session-liveness checks, private server-side channel IO, bounded zero-queue workers, and cancellation hooks; never accept caller-selected descriptors or a caller-supplied UID in the request schema. A new server-owned inference transport may coexist with the existing 10-second byte-copy probe. Its actual Android pipe/Binder coupling requires dedicated-device acceptance before activation; host fake-channel tests are not a substitute.
+
+**Native client policy:** build a private OkHttp client (no shared logging interceptors), disable redirects/retries, and derive the authorization header in a short vault callback before network IO. Only an internal test seam can target MockWebServer; production always resolves the fixed registry URL. Strict bounded JSON messages/tools are translated to an upstream body with native model/max-token/stream fields, not blindly forwarded. Gate unsupported images/thinking/provider extensions. Use bounded SSE framing, explicit terminal events, and sanitized constant errors. OpenRouter currently documents a final usage chunk that repeats `finish_reason`; support this and OpenAI-style empty-choices accounting without double completion. Socket cancellation is not a guaranteed provider billing stop.
+
+**Budget policy:** native grants have no implicit defaults or worker minting API; bind them to observed UID/session/provider/model. Reserve request/output capacity before dispatch, retain replay protection, release concurrency only when work actually exits, and conservatively charge interrupted work. Bound total input/output/upstream bytes, schema depth, request time and parallelism. Token/request/byte limits are not a hard USD spending guarantee. Cancellation/deadline/session loss must interrupt stalled network IO and pipe backpressure. Choose a distinct, explicit inference deadline rather than relabeling the probe's 10-second cap; check session/grant lifetime compatibility before actual composition.
+
 ### Task 5: Harden session retirement and response decoding before work coupling
+
+**Execution status:** source/host hardening complete and independently approved in `64ceae8`; 9 contract and 400 app JVM tests passed at this checkpoint. Two new real-Parcel tests compile in the separate probe but remain unexecuted while the phone is disconnected. See `docs/reports/2026-10-21-broker-ipc-hardening.md`.
 
 **Files:** modify `android/runtime-contract/src/main/java/cz/trety/seed/ipc/{SessionRegistry,Endpoints,Messages}.kt`, existing tests and debug fixture generation handling.
 
@@ -85,6 +93,10 @@ For every code task: write regression tests, observe meaningful red, implement m
 4. Run contract/app JVM and dedicated non-personal IPC tests; do not run target-removing suites against configured personal packages. Commit reviewed fixes.
 
 ### Task 6: Broker authorization and OpenRouter client
+
+**Execution status: PARTIAL.** Host kernel implemented in `7295532`, write-failure framing bug fixed with test-first regressions in `07f936d`, and independent specification/security reviews approved this scope. Parent final verification: 320 Python, 430 app JVM (30 broker), 9 contract and 7 core tests; APK and synthetic probe instrumentation APK builds pass. No endpoint activation or personal-app operations occurred. See `docs/reports/2026-10-21-native-broker-kernel.md` for evidence, the initial transient Flask-reload test failure and remaining gates.
+
+**Next gate:** reconnect an approved physical device and implement/test the actual server-owned inference transport and authenticated Binder/death coupling using isolated synthetic fixtures, never personal-app instrumentation. Resolve the current IPC 10-second validation / 60-second session versus 180-second kernel cap, test SSE keepalive/open-body completion policy, and preserve or restrict large numeric schema values before activation. Production endpoint must remain unavailable until these gates and final composition pass.
 
 **Files:** create `android/app/src/main/java/cz/trety/seed/broker/{InferenceGrantStore,OpenRouterClient,ProviderBroker,ProviderErrorSanitizer}.kt` and tests under `android/app/src/test/java/cz/trety/seed/broker/`; extend credential-core trusted access integration and the strict inference schema.
 
