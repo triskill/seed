@@ -4,7 +4,8 @@
 
 **Branch:** `play-beta-prerelease`, based on `main` at `264f03a`
 
-**Status:** Proposed; owner decisions below are pending. No release clearance.
+**Status:** Proposed; unrestricted agents and continuous background operation confirmed
+by the owner on 2026-11-03. Other decisions below remain pending. No release clearance.
 
 ## Goal and baseline
 
@@ -51,19 +52,34 @@ JNI alignment or artifact-tool work without evidence of a regression.
   guarantees, report infrastructure, service types, timeout constants or account
   eligibility. Recheck official policy and Console requirements before submission.
 
-## Decisions required from the owner
+## Owner decisions and remaining questions
 
-Record answers in this document or linked decision records before affected work.
+Owner feedback recorded on 2026-11-03. Recommendations are not approvals.
 
-| ID | Question | Blocks |
+| ID | Decision / remaining question | Blocks |
 | --- | --- | --- |
-| D1 | Keep unrestricted execution and establish eligibility, approve a restricted Play build, or use another distribution route? | Release design; any execution restrictions |
-| D2 | Is the first goal Internal, Closed or public Open testing? What account type, creation date, verification and track access are available? | Testing schedule and publication |
-| D3 | Should the runtime run only while actively used, or is there a specific background use case? Define expected behavior when the app is backgrounded. | Service lifetime/type decision |
-| D4 | Which supported providers/safeguards are acceptable, and who receives and reviews AI reports? Supply or approve a reporting service, minimal fields and retention. | AI safety and reporting implementation |
-| D5 | What legal identity, support/privacy contacts, public policy URL, intended audience/countries, data retention/deletion and provider terms apply? | Privacy UI, disclosures and Console answers |
-| D6 | Which exact GPL version and only/or-later choice, and which source/notice publication location? | License declaration and source distribution |
-| D7 | Who holds the upload key, operates Play Console and authorizes signed builds, device tests and rollout? | Signing, device acceptance and upload |
+| D1 | **Confirmed:** keep unrestricted agent execution. No restricted Play variant is authorized. Establish eligibility for this design; if incompatible, return to the owner about distribution rather than silently limiting freedom. | Play eligibility |
+| D2 | **Unresolved:** explain Internal (small invite-only test), Closed (selected testers) and Open (public opt-in). Recommend Internal first, then required Closed testing if applicable, then Open. Confirm account existence/type/date, verification and track access. | Testing schedule and publication |
+| D3 | **Confirmed product requirement:** runtime should remain running in the background, not stop merely because the UI is backgrounded. Android may still terminate it; unconditional always-on execution cannot be guaranteed. Supported service type, restart behavior and power constraints require investigation. Explicit user/system Stop must still be respected. | Feasible lifecycle design and service eligibility |
+| D4 | **Confirmed constraint:** this is a one-person project. No staffed moderation team or existing reporting service is assumed. Propose a minimal reporting receiver and owner-operated review workflow, including effort/cost, for approval. Provider/safeguard scope, payload and retention remain unresolved. | AI safety and reporting implementation |
+| D5 | **Unresolved:** legal identity, support/privacy contacts, public policy URL, intended audience/countries and retention/deletion terms. Android sandboxing does not answer these questions or prevent agents from transmitting accessible data. | Privacy UI, disclosures and Console answers |
+| D6 | **Preference:** a current GPL license, but no exact grant approved. Propose GPL-3.0-or-later for explicit confirmation (GPLv3 is the latest published GPL version). Confirm source/notice publication location separately; third-party terms are unchanged. | License declaration and source distribution |
+| D7 | **Unresolved:** upload-key custody, Play Console operator and authorization for signed builds/device tests/rollout. Android app sandboxing does not replace release signing or key custody. | Signing, device acceptance and upload |
+
+### Security boundary and background-runtime meaning
+
+Keep the Android app sandbox as the external application boundary. Do not add
+agent isolation contrary to D1. Agents and generated code inside Seed can access
+files and credentials available to Seed's UID; the sandbox does not isolate them
+from each other or prohibit outgoing network access. Describe this honestly in
+consent/privacy documentation without claiming broader protection.
+
+For D3, design for sustained background availability where Android permits it,
+with a truthful foreground notification when required. Do not promise guaranteed
+uptime, bypass force-stop, override explicit Stop or assume automatic restart is
+permitted in every state. Evaluate restart semantics against the continuous-run
+requirement and Android rules before changing startup behavior. Do not substitute
+short-lived scheduled jobs for the requested persistent runtime without approval.
 
 Account-dependent testing can start in parallel with engineering once a suitable
 closed-test build is available. For qualifying newer personal accounts, budget
@@ -76,8 +92,9 @@ this is conditional on the actual account, not a universal or automatic approval
 
 **Files:** this plan; existing readiness/decision documents as needed.
 
-- [ ] Resolve D1–D3 before architecture-dependent implementation. Identify owners
-  for D4–D7; leave their dependent tasks blocked until answered.
+- [ ] Preserve confirmed D1/D3 requirements; resolve their policy/platform
+  feasibility and clarify D2 before architecture-dependent implementation. Identify
+  owners for D4–D7; leave dependent tasks blocked until answered.
 - [ ] Review current official executable-code, AI, foreground-service, privacy,
   target API, 16 KB and account-testing guidance. Record links/date and distinguish
   interpretation from Google approval.
@@ -105,9 +122,9 @@ release decision and provenance documents; exact edits follow the chosen design.
 - [ ] If approved, bundle pinned rg/fd and remove the missing-helper native-download
   fallback. Add regressions and rebuild the runtime with refreshed inventories.
   This narrow fix does not resolve unrestricted native installation by itself.
-- [ ] If a restricted variant is explicitly approved, specify enforceable boundaries
-  and bypass tests before implementation. Prompt instructions are not enforcement.
-  Keep variant scope small; do not silently restrict the unrestricted product.
+- [ ] Assess the unrestricted design without adding execution restrictions. If
+  eligibility cannot be substantiated, report the conflict and ask the owner about
+  distribution. A restricted variant is outside the approved scope.
 - [ ] Verify the chosen design in the actual packaged runtime and final artifact,
   not only host code. Update listing/privacy claims to match the result.
 
@@ -121,8 +138,11 @@ where required; unresolved eligibility remains a publication blocker.
 **Likely files:** `RuntimeService.kt`, `RuntimeBinder.kt`, runtime ownership and
 maintenance/Restore classes, startup UI, notification strings and focused tests.
 
-- [ ] Choose the genuine runtime lifetime and suitable service type/declaration.
-  Do not relabel `dataSync` as `specialUse` merely to evade timeout rules.
+- [ ] Investigate a supported continuous-background lifecycle and suitable service
+  type/declaration. Backgrounding the UI must not itself trigger Stop. Document
+  unavoidable OS termination and any permitted restart behavior. If Android/Play
+  cannot support the requirement, report the conflict before implementation. Do
+  not relabel `dataSync` as `specialUse` merely to evade timeout rules.
 - [ ] Add a small testable shutdown controller with process-retained state and
   ownership. Represent stopping, unconfirmed exit and confirmed stop truthfully.
 - [ ] Route binder Stop, notification Stop and API timeout into the same path.
@@ -164,7 +184,9 @@ handling, approved report service and privacy documents. Service location is TBD
   optional attachments before transmission. Do not alter content silently.
 - [ ] Deliver to the approved HTTPS receiver with clear sending/success/failure
   states. A local flag, external email link or mocked endpoint is not delivery.
-- [ ] Establish report review, retention/deletion and moderation ownership. Avoid
+- [ ] Propose a minimal owner-operated report review workflow, with actual
+  workload, retention/deletion and any hosting cost, before building infrastructure.
+  One-person operation does not itself waive reporting/safeguard obligations. Avoid
   mandatory new Seed accounts unless explicitly approved as a product requirement.
 - [ ] Test redaction, consent, offline/failure/retry behavior and duplicate handling
   where needed. Verify end-to-end receipt and review with synthetic reports.
