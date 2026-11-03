@@ -4,15 +4,19 @@
 
 **Branch:** `play-beta-prerelease`, based on `main` at `264f03a`
 
-**Status:** Proposed; unrestricted agents and continuous background operation confirmed
-by the owner on 2026-11-03. Other decisions below remain pending. No release clearance.
+**Status:** Implementation plan; owner confirmed unrestricted agents, continuous
+background operation and exact GPLv3. Internal testing is the provisional first
+track; no Play account exists. Credential-isolation completion is required.
+Remaining publication details are pending. No release clearance.
 
 ## Goal and baseline
 
 Close the implementation and acceptance gaps before submitting Seed
-(`cz.trety.seed`) for Google Play beta distribution. Public beta is provisionally
-assumed to mean **Open testing**; confirm the intended first track with the owner.
-Beta status does not waive policy, privacy, licensing or platform requirements.
+(`cz.trety.seed`) for Google Play beta distribution. Use **Internal testing** as
+the conservative, reversible first-track decision. Public Open testing is a later
+goal after any applicable Closed testing and access approval. No Play developer
+account exists yet; this blocks upload, not local engineering. Beta status does
+not waive policy, privacy, licensing or platform requirements.
 
 The core ARM64 app and unsigned release build already exist. The latest recorded
 2026-10-12 audit reports 310 Python tests, 382 JVM tests per Android variant,
@@ -59,20 +63,24 @@ Owner feedback recorded on 2026-11-03. Recommendations are not approvals.
 | ID | Decision / remaining question | Blocks |
 | --- | --- | --- |
 | D1 | **Confirmed:** keep unrestricted agent execution. No restricted Play variant is authorized. Establish eligibility for this design; if incompatible, return to the owner about distribution rather than silently limiting freedom. | Play eligibility |
-| D2 | **Unresolved:** explain Internal (small invite-only test), Closed (selected testers) and Open (public opt-in). Recommend Internal first, then required Closed testing if applicable, then Open. Confirm account existence/type/date, verification and track access. | Testing schedule and publication |
+| D2 | **Provisional decision delegated by owner:** Internal testing first; account does not exist yet. Account creation, account type/verification and later Closed/Open access are owner actions before upload, not blockers to local implementation. | Upload and testing schedule |
 | D3 | **Confirmed product requirement:** runtime should remain running in the background, not stop merely because the UI is backgrounded. Android may still terminate it; unconditional always-on execution cannot be guaranteed. Supported service type, restart behavior and power constraints require investigation. Explicit user/system Stop must still be respected. | Feasible lifecycle design and service eligibility |
 | D4 | **Confirmed constraint:** this is a one-person project. No staffed moderation team or existing reporting service is assumed. Propose a minimal reporting receiver and owner-operated review workflow, including effort/cost, for approval. Provider/safeguard scope, payload and retention remain unresolved. | AI safety and reporting implementation |
-| D5 | **Unresolved:** legal identity, support/privacy contacts, public policy URL, intended audience/countries and retention/deletion terms. Android sandboxing does not answer these questions or prevent agents from transmitting accessible data. | Privacy UI, disclosures and Console answers |
-| D6 | **Preference:** a current GPL license, but no exact grant approved. Propose GPL-3.0-or-later for explicit confirmation (GPLv3 is the latest published GPL version). Confirm source/notice publication location separately; third-party terms are unchanged. | License declaration and source distribution |
-| D7 | **Unresolved:** upload-key custody, Play Console operator and authorization for signed builds/device tests/rollout. Android app sandboxing does not replace release signing or key custody. | Signing, device acceptance and upload |
+| D5 | **Confirmed domain:** `trety.cz` may host future documentation and privacy/support information. No specific path, hosted page, report endpoint or mailbox is assumed live. Legal identity/contact, audience/countries and retention/deletion remain to be finalized before publication. | Live policy/disclosures and Console answers |
+| D6 | **Confirmed:** exact GPLv3, recorded as `GPL-3.0-only`, not or-later. Add the verbatim GPLv3 text and project declaration. Source/notice hosting still needs a concrete delivery plan; third-party terms remain unchanged. | Matching-source and third-party notice delivery |
+| D7 | **Pending publication setup:** owner-controlled upload-key custody and Play Console access when the account is created; authorize signed builds/device tests/rollout separately. Android sandboxing does not replace release signing. | Signing and upload |
+| D8 | **Confirmed requirement:** finish the prior provider-credential protection work without limiting agent shell/tool freedom. Inspect `plan/provider-key-isolation`, reuse reviewed foundations and complete the real UID boundary before claiming protection. Integration approach follows branch review; no blind merge or automatic key migration. | Credential-isolation implementation and release acceptance |
 
 ### Security boundary and background-runtime meaning
 
-Keep the Android app sandbox as the external application boundary. Do not add
-agent isolation contrary to D1. Agents and generated code inside Seed can access
-files and credentials available to Seed's UID; the sandbox does not isolate them
-from each other or prohibit outgoing network access. Describe this honestly in
-consent/privacy documentation without claiming broader protection.
+Keep unrestricted shell/tools and generated-app execution. Credential separation
+is not a restriction on that freedom: the previous design puts execution in a
+companion Android UID while the original trusted app retains provider credentials
+and brokers authorized inference. Same-UID encryption alone does not provide this
+boundary. Until protected cutover is complete, current agents/generated code can
+access credentials available to Seed's UID. Even after cutover, agents can transmit
+their accessible workspace/context and consume granted inference; do not promise
+complete data isolation or a guaranteed money cap. Document both states honestly.
 
 For D3, design for sustained background availability where Android permits it,
 with a truthful foreground notification when required. Do not promise guaranteed
@@ -92,9 +100,10 @@ this is conditional on the actual account, not a universal or automatic approval
 
 **Files:** this plan; existing readiness/decision documents as needed.
 
-- [ ] Preserve confirmed D1/D3 requirements; resolve their policy/platform
-  feasibility and clarify D2 before architecture-dependent implementation. Identify
-  owners for D4–D7; leave dependent tasks blocked until answered.
+- [ ] Preserve confirmed D1/D3/D8 requirements and D6 license. Use provisional
+  Internal testing without waiting for account creation. Resolve actual platform/
+  policy feasibility, review credential-branch integration and keep remaining
+  publication details separate from local engineering prerequisites.
 - [ ] Review current official executable-code, AI, foreground-service, privacy,
   target API, 16 KB and account-testing guidance. Record links/date and distinguish
   interpretation from Google approval.
@@ -103,9 +112,10 @@ this is conditional on the actual account, not a universal or automatic approval
 - [ ] Agree on a supported beta device/provider matrix and what beta limitations
   will be disclosed. Do not promise compatibility from an unsigned build alone.
 
-**Exit:** approved scope, accountable owners, recorded baseline and visible gates.
-If D1 selects another distribution route, revise this plan rather than executing
-irrelevant Play work or claiming that Play eligibility has been resolved.
+**Exit:** confirmed local implementation scope, accountable owners, recorded
+baseline and visible gates. Missing publication contacts/account do not prevent
+independent local work. If distribution must change after eligibility review,
+return to the owner and revise the Play-specific work rather than claim clearance.
 
 ### Phase 1 — Resolve executable-code distribution eligibility
 
@@ -131,9 +141,62 @@ release decision and provenance documents; exact edits follow the chosen design.
 **Exit:** documented, substantiated release design; approved boundaries implemented
 where required; unresolved eligibility remains a publication blocker.
 
+### Phase 1a — Finish provider-credential isolation without limiting agents
+
+**Depends on:** D8 and review of `plan/provider-key-isolation`; integrate before
+final lifecycle, privacy and signed acceptance. This is an added release workstream,
+not proof that the historical seven gates already included completed protection.
+
+**Existing branch evidence:** `docs/plans/2026-10-20-provider-key-isolation.md`,
+`docs/plans/2026-10-21-provider-isolation-remaining.md` and the native vault,
+broker IPC/kernel reports are currently on that branch, not this checkout.
+Use `git show` or its existing worktree to review; do not create dead local links
+or overwrite active work. Current branch tip observed: `e8bf481`.
+
+- [ ] Review/divergence-check the feature branch and agree on integration order.
+  Preserve its reviewed IPC, credential-core, synthetic-probe and bounded native
+  broker foundations; merge or cherry-pick only after regression/conflict review.
+  Existing host-tested foundations do not establish deployed key isolation.
+- [ ] Finish actual server-owned inference transport, authenticated Binder caller/
+  signing identity and death/cancellation coupling. Resolve session/transport/
+  inference deadline mismatch, streaming completion and schema limitations before
+  activation. A continuous runtime does not imply unbounded individual requests.
+- [ ] Execute the pinned-Pi broker adapter with streaming, tool calls, cancellation,
+  usage/model selection and declared provider scope. Prior plan starts protected
+  support with OpenRouter; do not silently remove other providers or claim their
+  keys are protected. Confirm final provider scope before product cutover.
+- [ ] Move **all** backend/Python/Pi/terminal/generated-app execution to the companion
+  UID. Keep vault, native consent, Settings and inference authorization in the
+  trusted original app. Never put upstream keys in guest auth.json, environment,
+  argv, response events, logs or a same-UID fallback after protected activation.
+- [ ] Coordinate Settings, broker readiness, companion launch, Restore and migration
+  as one fail-closed cutover. Preserve workspace and existing configured installs;
+  freeze legacy execution and confirm process exit before importing keys. Establish
+  durable import/crash recovery before removing old copies. Recommend key rotation;
+  neither removal nor migration undoes past exposure or guarantees flash erasure.
+- [ ] Test with synthetic secrets and separate test packages. Do not run destructive
+  instrumentation, uninstall/clear configured personal packages, inspect live keys
+  or initiate paid inference without explicit approval. Complete physical-device
+  adversarial separate-UID and transport tests; host tests are insufficient.
+- [ ] Verify execution UID cannot read/administer the vault, redirect authorization
+  or bypass inference grants, while ordinary tools/shell/PTY/generated apps work.
+  Independently review the complete boundary, not encryption alone.
+- [ ] Verify companion distribution, package version compatibility, actual installed
+  signing identity/rotation and installation/update failure handling through Play.
+  Two APKs are not automatically delivered together by one AAB. Resolve the install
+  path before release; never silently fall back to trusted-UID execution.
+
+**Exit:** integrated protected execution with functional and adversarial device
+acceptance, safe migration and a verified distribution path. Update the historical
+security conclusions and data-flow drafts only after this evidence exists. If
+Android/Play delivery conflicts with the design, return to the owner rather than
+claim protection or remove required freedom.
+
 ### Phase 2 — Implement safe runtime Stop, timeout and explicit Start
 
-**Depends on:** D3; use the existing shutdown review as the detailed design input.
+**Depends on:** D3 and the Phase 1a execution-UID/lifecycle contract; use the
+existing shutdown review as the detailed design input. Foundations may proceed
+in parallel, but final ownership must cover trusted and companion processes.
 
 **Likely files:** `RuntimeService.kt`, `RuntimeBinder.kt`, runtime ownership and
 maintenance/Restore classes, startup UI, notification strings and focused tests.
@@ -205,11 +268,14 @@ harmful-content handling for the supported beta configuration.
 - [ ] Trace final release traffic: inference providers, pi.dev catalog, helper/
   update endpoints, reporting, telemetry and generated-code flows. Do not infer
   collection from dependencies alone or absence of collection from local storage.
-- [ ] Confirm local and provider-side retention/deletion behavior. Explain plain
-  Pi credential storage, same-UID access, session persistence, no automatic Android
+- [ ] Confirm local and provider-side retention/deletion behavior. Reconcile final
+  protected credential storage and migration with any legacy raw-key exposure;
+  explain supported provider scope, session persistence, no automatic Android
   backup/transfer and Restore limits. Do not promise remote deletion on uninstall.
-- [ ] Publish owner-approved public HTML privacy policy and expose its final HTTPS
-  link inside the app. Add required prominent disclosure/consent before unexpected
+- [ ] Prepare documentation/privacy hosting under owner-approved `trety.cz`; select
+  final paths and publish only after content/contact approval. No URL is considered
+  live until verified. Expose the final HTTPS policy link inside the app. Add required
+  prominent disclosure/consent before unexpected
   sensitive collection; native capability consent is not blanket upload consent.
 - [ ] Implement any agreed local credential/session deletion controls or document
   the actual supported process. Add remote account-deletion requirements only if
@@ -229,8 +295,10 @@ this plan does not introduce billing or assume a billing exemption.
 **Likely files:** project `LICENSE`/metadata, `third_party/notices/`, release
 inventory/source manifest and an in-app or accompanying readable notice page.
 
-- [ ] Add the exact owner-approved project license and consistent SPDX metadata.
-  Do not apply it indiscriminately to separately licensed third-party files.
+- [x] Record owner-approved `GPL-3.0-only`, add verbatim GPLv3 `LICENSE` and
+  update the README project declaration. This does not complete third-party/source
+  obligations. Add per-file SPDX metadata only where ownership/scope is verified;
+  do not apply project terms indiscriminately to third-party files.
 - [ ] Obtain exact notices, source, historical recipes and patches for shipped
   PRoot/loader, talloc, android-shmem, rebuilt Termux JNI and covered guest packages.
   Resolve ambiguous terms from the actual package, not current upstream HEAD.
@@ -247,7 +315,8 @@ notices/source matching the final release inputs and binaries.
 
 ### Phase 6 — Integrate, sign and accept the release candidate
 
-**Depends on:** Phases 1–5, D7 and owner-authorized devices/Console operations.
+**Depends on:** Phases 1–5 including 1a, D7 and owner-authorized devices/Console
+operations. First track is provisionally Internal; no account exists yet.
 
 **Files:** existing build/check scripts only if needed; acceptance and release reports.
 
@@ -274,8 +343,10 @@ release-critical findings and owner approval to proceed to publication preparati
 
 ### Phase 7 — Owner publication handoff
 
-- [ ] Complete account verification and any required qualifying closed test/access
-  application. Engineering completion does not shorten tester continuity rules.
+- [ ] Owner creates a Play developer account and completes applicable identity/
+  contact verification. Use Internal testing first; account absence does not block
+  local work. Before later Open testing, complete any required qualifying Closed
+  test/access application. Engineering does not shorten tester continuity rules.
 - [ ] Approve icon, feature graphic, genuine release screenshots, description,
   support details, countries/audience, content rating, Data Safety, App access and
   foreground-service declarations/video as requested by Console.
@@ -322,8 +393,9 @@ content. Use small reviewable commits by phase; do not mix unrelated metadata.
 
 ## Parallel work and scope limits
 
-After owner decisions, lifecycle implementation, reporting design and license
-source collection can proceed independently. Privacy finalization depends on the
+Lifecycle foundations, credential-branch review, reporting design and license
+source collection can proceed in parallel. Credential UID cutover and lifecycle
+ownership must be integrated and reviewed together. Privacy finalization depends on the
 actual product/reporting data flows. Final release packaging and signed acceptance
 must follow all changes affecting the candidate. Recruiting testers and account
 verification should not wait for the last engineering task.

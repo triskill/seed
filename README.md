@@ -155,7 +155,9 @@ docs/
 
 ## License
 
-Owner selected GPL in principle; exact version and only/or-later choice are pending
-before adding the project LICENSE/SPDX declaration. Third-party licenses remain
-separate. PRoot/guest copyleft source and notice obligations still need release
-review; see [dependency inventory](docs/release/dependency-inventory.md).
+Seed's original project code is licensed under **GNU GPL version 3 only**
+(`SPDX-License-Identifier: GPL-3.0-only`). See [LICENSE](LICENSE).
+
+Third-party components retain their own licenses. Matching copyleft source and
+notice delivery for the shipped runtime still require release review; see the
+[dependency inventory](docs/release/dependency-inventory.md).
