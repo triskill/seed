@@ -153,6 +153,9 @@ broker IPC/kernel reports are currently on that branch, not this checkout.
 Use `git show` or its existing worktree to review; do not create dead local links
 or overwrite active work. Current branch tip observed: `e8bf481`.
 
+- [x] Reconcile the older agent-freedom decision: companion UID separation for
+  credentials is required; unrestricted shell/tools remain accepted. No current
+  protection claim is made. See the [updated decision](../decisions/agent-freedom-and-runtime-recovery.md).
 - [ ] Review/divergence-check the feature branch and agree on integration order.
   Preserve its reviewed IPC, credential-core, synthetic-probe and bounded native
   broker foundations; merge or cherry-pick only after regression/conflict review.
