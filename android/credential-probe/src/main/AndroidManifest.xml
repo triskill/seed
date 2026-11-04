@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="cz.trety.seed" /></queries>
+    <application android:allowBackup="false" android:label="Synthetic Credential Probe" android:supportsRtl="true" />
+</manifest>

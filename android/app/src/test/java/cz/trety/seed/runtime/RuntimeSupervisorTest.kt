@@ -28,6 +28,39 @@ import java.util.concurrent.atomic.AtomicInteger
 class RuntimeSupervisorTest {
 
     @Test
+    fun writerAdmissionTimeoutPublishesFailureAndKeepsRetryConsumerAlive() = runTest {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val writer = Thread { RuntimeMaintenanceGate.withWriter { entered.countDown(); release.await() } }
+        val handle = FakeProotHandle()
+        var starts = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, {
+            RuntimeMaintenanceGate.withStartupWriter { starts++; handle }
+        }, { flowOf(HealthState.Healthy("up")) })
+        writer.start()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            supervisor.startOrRetry()
+            runCurrent()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(HealthState.Unhealthy("Timed out waiting for runtime writer"), supervisor.health.value)
+            assertEquals(0, starts)
+            release.countDown()
+            writer.join(5000)
+            assertFalse(writer.isAlive)
+            supervisor.startOrRetry()
+            runCurrent()
+            assertEquals(1, starts)
+            assertEquals(HealthState.Healthy("up"), supervisor.health.value)
+        } finally {
+            release.countDown()
+            writer.join(5000)
+            supervisor.stop()
+        }
+    }
+
+    @Test
     fun quiesceRetainsOwnershipAcrossStopTimeoutAndRetriesExitProof() = runTest {
         val handle = FakeProotHandle(exitOnDestroy = false)
         val supervisor = RuntimeSupervisor(backgroundScope, { handle }, { emptyFlow() })
@@ -83,6 +116,104 @@ class RuntimeSupervisorTest {
         assertFalse(stopped.await())
         handle.alive = false
         assertTrue(supervisor.quiesce(1))
+    }
+
+    @Test
+    fun ordinaryStartupRequestsCoalesceBeforeAndDuringLaunch() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val handle = FakeProotHandle(exitOnDestroy = false)
+        val failures = mutableListOf<Throwable>()
+        var starts = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, {
+            starts++
+            check(starts == 1 || !handle.isAlive) {
+                "A previous runtime launch has not exited; cleanup was requested again"
+            }
+            entered.complete(Unit)
+            release.await()
+            handle
+        }, { flowOf(HealthState.Healthy("up")) }, onFailure = { _, failure -> failures += failure })
+
+        repeat(3) { supervisor.startOrRetry() }
+        runCurrent()
+        assertTrue(entered.isCompleted)
+        repeat(3) { supervisor.startOrRetry() }
+        release.complete(Unit)
+        runCurrent()
+
+        assertTrue("Unexpected startup failures: $failures", failures.isEmpty())
+        assertEquals(1, starts)
+        assertEquals(0, handle.destroyCalls)
+        assertTrue(supervisor.isRuntimeAlive)
+        assertEquals(HealthState.Healthy("up"), supervisor.health.value)
+    }
+
+    @Test
+    fun restartSupersedesQueuedStartupAndReopensOrdinaryRetryAdmission() = runTest {
+        val handle = FakeProotHandle()
+        var starts = 0
+        var probes = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, { starts++; handle }, {
+            probes++
+            flowOf(HealthState.Healthy("up"))
+        })
+        supervisor.startOrRetry()
+        supervisor.restart()
+        supervisor.startOrRetry()
+        runCurrent()
+        assertEquals(1, starts)
+        assertEquals(1, probes)
+        assertEquals(0, handle.destroyCalls)
+        supervisor.startOrRetry()
+        runCurrent()
+        assertEquals(1, starts)
+        assertEquals(2, probes)
+    }
+
+    @Test
+    fun restartStillSupersedesAnOutstandingOrdinaryLaunch() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = FakeProotHandle()
+        val replacement = FakeProotHandle()
+        var starts = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, {
+            if (++starts == 1) {
+                entered.complete(Unit)
+                release.await()
+                first
+            } else replacement
+        }, { flowOf(HealthState.Healthy("up")) })
+        supervisor.startOrRetry()
+        runCurrent()
+        assertTrue(entered.isCompleted)
+        supervisor.restart()
+        supervisor.startOrRetry()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(2, starts)
+        assertEquals(1, first.destroyCalls)
+        assertEquals(0, replacement.destroyCalls)
+        assertTrue(supervisor.isRuntimeAlive)
+        assertEquals(HealthState.Healthy("up"), supervisor.health.value)
+    }
+
+    @Test
+    fun failedStartupReopensOrdinaryRetryAdmission() = runTest {
+        val handle = FakeProotHandle()
+        var starts = 0
+        val supervisor = RuntimeSupervisor(backgroundScope, {
+            if (++starts == 1) error("launch failed")
+            handle
+        }, { flowOf(HealthState.Healthy("up")) })
+        supervisor.startOrRetry()
+        runCurrent()
+        assertEquals(HealthState.Unhealthy("launch failed"), supervisor.health.value)
+        supervisor.startOrRetry()
+        runCurrent()
+        assertEquals(2, starts)
+        assertEquals(HealthState.Healthy("up"), supervisor.health.value)
     }
 
     @Test

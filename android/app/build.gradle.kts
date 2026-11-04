@@ -255,6 +255,9 @@ dependencies {
     implementation(files(termuxOutput.map { it.file("terminal-emulator-0.118.3.aar") }).builtBy(rebuildTermuxAar))
 
     // Debug / tooling (not packaged in release builds).
+    implementation(project(":runtime-contract"))
+    // Additive only: legacy OpenRouter routing remains unchanged until atomic cutover.
+    implementation(project(":credential-core"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
@@ -289,7 +292,7 @@ tasks.named("preBuild").configure { dependsOn(bundleAgentPrompts) }
 val generatedBackendPatchAssets = layout.buildDirectory.dir("generated/backendPatchAssets")
 val bundleBackendPatches by tasks.registering(Sync::class) {
     from(rootProject.file("../backend/seed_backend")) {
-        include("orchestrator.py", "pi_runner.py")
+        include("orchestrator.py", "pi_runner.py", "chat.py")
         into("backend-patches")
     }
     into(generatedBackendPatchAssets)
