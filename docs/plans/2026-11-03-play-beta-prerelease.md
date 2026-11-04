@@ -38,8 +38,9 @@ JNI alignment or artifact-tool work without evidence of a regression.
 
 ## Scope and safety
 
-- Planning does not authorize implementation, signing, uploads, account changes,
-  paid infrastructure, or phone operations. Obtain approval before those actions.
+- Local implementation was authorized by the owner on 2026-11-04. This does not
+  authorize signing, uploads, account changes, paid infrastructure, credential
+  migration or phone operations. Obtain approval before those actions.
 - Preserve the pre-existing local change to
   `android/app/src/main/assets/linux/seed_version.json`; do not stage, overwrite
   or commit it as part of this plan. Do not commit generated binaries or secrets.
@@ -147,19 +148,19 @@ where required; unresolved eligibility remains a publication blocker.
 final lifecycle, privacy and signed acceptance. This is an added release workstream,
 not proof that the historical seven gates already included completed protection.
 
-**Existing branch evidence:** `docs/plans/2026-10-20-provider-key-isolation.md`,
-`docs/plans/2026-10-21-provider-isolation-remaining.md` and the native vault,
-broker IPC/kernel reports are currently on that branch, not this checkout.
-Use `git show` or its existing worktree to review; do not create dead local links
-or overwrite active work. Current branch tip observed: `e8bf481`.
+**Integrated foundations:** `plan/provider-key-isolation` at `e8bf481` was reviewed
+and merged without conflicts as `4fd0a3d`. Its [master plan](2026-10-20-provider-key-isolation.md),
+[remaining work](2026-10-21-provider-isolation-remaining.md), native vault and broker
+IPC/kernel reports are now in this checkout. Production endpoints remain
+unavailable; no Settings/credential migration or protected runtime was activated.
 
 - [x] Reconcile the older agent-freedom decision: companion UID separation for
   credentials is required; unrestricted shell/tools remain accepted. No current
   protection claim is made. See the [updated decision](../decisions/agent-freedom-and-runtime-recovery.md).
-- [ ] Review/divergence-check the feature branch and agree on integration order.
-  Preserve its reviewed IPC, credential-core, synthetic-probe and bounded native
-  broker foundations; merge or cherry-pick only after regression/conflict review.
-  Existing host-tested foundations do not establish deployed key isolation.
+- [x] Review/divergence-check and integrate the feature branch foundations. No
+  changed-file overlap with the pre-release documents or user runtime metadata;
+  independent review found no integration blocker. Host-tested foundations do
+  not establish deployed key isolation.
 - [ ] Finish actual server-owned inference transport, authenticated Binder caller/
   signing identity and death/cancellation coupling. Resolve session/transport/
   inference deadline mismatch, streaming completion and schema limitations before
@@ -204,11 +205,13 @@ in parallel, but final ownership must cover trusted and companion processes.
 **Likely files:** `RuntimeService.kt`, `RuntimeBinder.kt`, runtime ownership and
 maintenance/Restore classes, startup UI, notification strings and focused tests.
 
-- [ ] Investigate a supported continuous-background lifecycle and suitable service
-  type/declaration. Backgrounding the UI must not itself trigger Stop. Document
-  unavoidable OS termination and any permitted restart behavior. If Android/Play
-  cannot support the requirement, report the conflict before implementation. Do
-  not relabel `dataSync` as `specialUse` merely to evade timeout rules.
+- [ ] Choose a supported continuous-background lifecycle and suitable service
+  type/declaration. [Official-source review](../reports/2026-11-04-continuous-runtime-policy.md)
+  confirms `dataSync` cannot support indefinite background hosting; `specialUse`
+  needs a genuine ongoing-task justification and Play review. Manifest unchanged.
+  Backgrounding the UI must not itself trigger Stop. Document unavoidable OS
+  termination and permitted restart behavior. If Android/Play cannot support the
+  requirement, report the conflict before implementation; no relabeling workaround.
 - [ ] Add a small testable shutdown controller with process-retained state and
   ownership. Represent stopping, unconfirmed exit and confirmed stop truthfully.
 - [ ] Route binder Stop, notification Stop and API timeout into the same path.

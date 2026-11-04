@@ -107,7 +107,15 @@ private class SseDecoder(private val source: BufferedSource, private val cancel:
             val line = line() ?: break
             if (line.isEmpty()) {
                 if (errorEvent) throw BrokerFailure()
-                if (data.isNotEmpty()) { if (++frames > 4096) throw BrokerFailure(); chunk(data.toString().dropLast(1)); data = StringBuilder() }
+                if (data.isNotEmpty()) {
+                    if (++frames > 4096) throw BrokerFailure()
+                    chunk(data.toString().dropLast(1))
+                    if (done) {
+                        cancel.check(); event("success","finish_reason" to finish)
+                        return
+                    }
+                    data = StringBuilder()
+                }
                 errorEvent = false
             } else if (!line.startsWith(":")) {
                 val field = line.substringBefore(':'); var value = line.substringAfter(':',"")
@@ -118,8 +126,7 @@ private class SseDecoder(private val source: BufferedSource, private val cancel:
                 }
             }
         }
-        if (data.isNotEmpty() || errorEvent || !done || finish == null) throw BrokerFailure()
-        cancel.check(); event("success","finish_reason" to finish)
+        throw BrokerFailure()
     }
     private fun chunk(data: String) {
         if (done) throw BrokerFailure()

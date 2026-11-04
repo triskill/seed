@@ -122,10 +122,53 @@ class OpenRouterClientTest {
             assertTrue(events.last().contains("success"))
         }
     }
-    @Test fun truncationDuplicateDoneAndUnsupportedReasoningFailClosed() {
+    @Test fun firstFullyFramedDoneIsTerminalAndTrailingBytesAreNotInterpreted() {
         val finished = frame("""{"choices":[{"delta":{"content":"partial"},"finish_reason":"stop"}]}""")
-        for (body in listOf(finished,finished+frame("[DONE]")+frame("[DONE]"),finished+frame("""{"error":"$secret"}"""),frame("""{"choices":[{"delta":{"reasoning":"hidden"},"finish_reason":"stop"}]}""")+frame("[DONE]"))) {
-            assertFalse(run(body).any { it.contains("success") })
+        for (trailing in listOf(frame("[DONE]"),frame("""{"error":"$secret"}"""),"data: invalid", "x".repeat(16385))) {
+            val events = run(finished+frame("[DONE]")+trailing)
+            assertEquals(1,events.count { it.contains("\"type\":\"success\"") })
+            assertFalse(events.any { it.contains("\"type\":\"error\"") })
+        }
+    }
+    @Test fun doneCompletesWhileHttpBodyRemainsOpen() {
+        val body = frame("""{"choices":[{"delta":{},"finish_reason":"stop"}]}""")+frame("[DONE]")
+        MockWebServer().use { server ->
+            server.start()
+            // KEEP_OPEN alone is not enough: a complete Content-Length is HTTP EOF.
+            // Advertise an extra byte that is never sent, leaving the response body open.
+            server.enqueue(MockResponse().setBody(body)
+                .setHeader("Content-Length",body.toByteArray().size+1)
+                .setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.KEEP_OPEN))
+            val cancel = BrokerCancellation()
+            val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+            OpenRouterClient.forTest(keys,server.url("/"),BrokerConfig(overallMillis=15000,readMillis=10000)).use { client ->
+                try {
+                    val stream = executor.submit<List<String>> {
+                        val events = mutableListOf<String>()
+                        client.stream("{}",cancel,events::add)
+                        events
+                    }
+                    assertNotNull(server.takeRequest(2,TimeUnit.SECONDS))
+                    val events = stream.get(2,TimeUnit.SECONDS)
+                    assertEquals(listOf("{\"type\":\"success\",\"finish_reason\":\"stop\"}\n"),events)
+                    assertFalse(cancel.cancelled)
+                } finally {
+                    cancel.cancel(); executor.shutdownNow()
+                    assertTrue(executor.awaitTermination(3,TimeUnit.SECONDS))
+                }
+            }
+        }
+    }
+    @Test fun preterminalErrorsMissingFinishTruncationAndUnsupportedReasoningFailClosed() {
+        val finished = frame("""{"choices":[{"delta":{"content":"partial"},"finish_reason":"stop"}]}""")
+        for (body in listOf(finished, frame("[DONE]"), finished+"data: [DONE]", finished+"data: [DONE]\n",
+            finished+"event: error\ndata: [DONE]\n\n",
+            finished+frame("""{"error":"$secret"}""")+frame("[DONE]"),
+            finished+"data: invalid\n\n"+frame("[DONE]"),
+            frame("""{"choices":[{"delta":{"reasoning":"hidden"},"finish_reason":"stop"}]}""")+frame("[DONE]"))) {
+            val events = run(body)
+            assertFalse(events.any { it.contains("success") })
+            assertTrue(events.last().contains("UPSTREAM_FAILURE"))
         }
     }
 }

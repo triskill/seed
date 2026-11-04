@@ -1,8 +1,9 @@
 package cz.trety.seed.broker
 
 import com.squareup.moshi.JsonReader
-import com.squareup.moshi.Moshi
+import com.squareup.moshi.JsonWriter
 import okio.Buffer
+import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
@@ -36,7 +37,7 @@ internal object BoundedJson {
                         reader.endArray(); result
                     }
                     JsonReader.Token.STRING -> reader.nextString().also { if (it.length > 65536) throw BrokerFailure() }
-                    JsonReader.Token.NUMBER -> reader.nextString().toDouble().also { if (!it.isFinite()) throw BrokerFailure() }
+                    JsonReader.Token.NUMBER -> reader.nextString().toBigDecimal()
                     JsonReader.Token.BOOLEAN -> reader.nextBoolean()
                     JsonReader.Token.NULL -> reader.nextNull<Any>()
                     else -> throw BrokerFailure()
@@ -47,16 +48,20 @@ internal object BoundedJson {
             return value
         } catch (_: Exception) { throw BrokerFailure() }
     }
-    private val adapter = Moshi.Builder().build().adapter(Any::class.java).serializeNulls()
-    fun encode(value: Any?): String = adapter.toJson(value)
+    fun encode(value: Any?): String {
+        val buffer = Buffer()
+        JsonWriter.of(buffer).apply { serializeNulls = true; jsonValue(value); close() }
+        return buffer.readUtf8()
+    }
     @Suppress("UNCHECKED_CAST") fun obj(value: Any?): Map<String, Any?> = value as? Map<String, Any?> ?: throw BrokerFailure()
     fun array(value: Any?): List<*> = value as? List<*> ?: throw BrokerFailure()
     fun fields(m: Map<String, Any?>, vararg keys: String) { if (m.keys.any { it !in keys }) throw BrokerFailure() }
     fun text(value: Any?, max: Int = 65536): String = (value as? String)?.takeIf { it.length <= max } ?: throw BrokerFailure()
     fun integer(value: Any?, max: Int): Int {
-        val n = value as? Number ?: throw BrokerFailure()
-        if (n.toDouble() !in 0.0..max.toDouble() || n.toDouble() % 1 != 0.0) throw BrokerFailure()
-        return n.toInt()
+        val n = value as? BigDecimal ?: throw BrokerFailure()
+        val integer = try { n.intValueExact() } catch (_: ArithmeticException) { throw BrokerFailure() }
+        if (integer !in 0..max) throw BrokerFailure()
+        return integer
     }
 }
 
@@ -98,8 +103,12 @@ internal object InferenceSchema {
         if (tokens < 1) throw BrokerFailure()
         val body = linkedMapOf<String, Any?>("model" to model,"stream" to true,"max_tokens" to tokens,"messages" to messages)
         root["tools"]?.let { body["tools"] = it }
-        for ((key, range) in mapOf("temperature" to 0.0..2.0,"top_p" to 0.0..1.0,"presence_penalty" to -2.0..2.0,"frequency_penalty" to -2.0..2.0)) {
-            if (root.containsKey(key)) { val n = (root[key] as? Number)?.toDouble() ?: throw BrokerFailure(); if (!n.isFinite() || n !in range) throw BrokerFailure(); body[key] = n }
+        for ((key, range) in mapOf("temperature" to 0..2,"top_p" to 0..1,"presence_penalty" to -2..2,"frequency_penalty" to -2..2)) {
+            if (root.containsKey(key)) {
+                val n = root[key] as? BigDecimal ?: throw BrokerFailure()
+                if (n < BigDecimal.valueOf(range.first.toLong()) || n > BigDecimal.valueOf(range.last.toLong())) throw BrokerFailure()
+                body[key] = n
+            }
         }
         if (root.containsKey("seed")) body["seed"] = BoundedJson.integer(root["seed"],Int.MAX_VALUE)
         return BoundedJson.encode(body)
