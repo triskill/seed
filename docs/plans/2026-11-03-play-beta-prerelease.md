@@ -108,8 +108,11 @@ this is conditional on the actual account, not a universal or automatic approval
 - [ ] Review current official executable-code, AI, foreground-service, privacy,
   target API, 16 KB and account-testing guidance. Record links/date and distinguish
   interpretation from Google approval.
-- [ ] Capture branch/commit and existing dirty files. Run the local verification
-  commands below; record actual failures without silently expanding scope.
+- [x] Capture branch/commit and existing dirty files. Initial `make verify` passed
+  before integration (310 Python). Post-integration broker checkpoint passed
+  `make verify` (320 Python; 438 app, 9 contract, 7 core JVM; debug lint), JS and
+  release-tool fixtures. See [checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
+  for exact results/failures; release/signed/device gates are not implied complete.
 - [ ] Agree on a supported beta device/provider matrix and what beta limitations
   will be disclosed. Do not promise compatibility from an unsigned build alone.
 
@@ -161,9 +164,13 @@ unavailable; no Settings/credential migration or protected runtime was activated
   changed-file overlap with the pre-release documents or user runtime metadata;
   independent review found no integration blocker. Host-tested foundations do
   not establish deployed key isolation.
+- [x] Fix preactivation broker number precision and SSE completion against
+  host regressions; independent review and full local verification passed. Exact
+  numeric values are preserved, first fully framed DONE is terminal without HTTP
+  EOF, and existing timeout constants are unchanged. This does not activate IPC.
 - [ ] Finish actual server-owned inference transport, authenticated Binder caller/
   signing identity and death/cancellation coupling. Resolve session/transport/
-  inference deadline mismatch, streaming completion and schema limitations before
+  inference deadline mismatch and remaining schema/keepalive limitations before
   activation. A continuous runtime does not imply unbounded individual requests.
 - [ ] Execute the pinned-Pi broker adapter with streaming, tool calls, cancellation,
   usage/model selection and declared provider scope. Prior plan starts protected
@@ -212,6 +219,10 @@ maintenance/Restore classes, startup UI, notification strings and focused tests.
   Backgrounding the UI must not itself trigger Stop. Document unavoidable OS
   termination and permitted restart behavior. If Android/Play cannot support the
   requirement, report the conflict before implementation; no relabeling workaround.
+- [x] Implement the factory admission/confirmation prerequisite: prompt freeze,
+  lock wait included in the confirmation budget, retained pending/failed ownership,
+  and nonblocking rejected resume. See [factory report](../reports/2026-11-05-factory-shutdown-prerequisite.md).
+  This is not complete safe Stop or a whole-runtime deadline.
 - [ ] Add a small testable shutdown controller with process-retained state and
   ownership. Represent stopping, unconfirmed exit and confirmed stop truthfully.
 - [ ] Route binder Stop, notification Stop and API timeout into the same path.
