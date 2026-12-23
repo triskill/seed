@@ -8,10 +8,11 @@ are closed. Never put keys, passwords or tester personal data in this repository
 
 - [ ] Resolve executable-code eligibility. Seed's unrestricted agents/shell can download
   and execute native programs outside Play. The interpreter exception does **not**
-  automatically permit this. Ask Play policy support about the actual behavior and
-  keep their response. The updated guest removes automatic Pi helper downloads,
-  not unrestricted native execution. Under the existing owner decision, if Play
-  cannot support that behavior, reconsider distribution rather than silently restricting it.
+  automatically permit this. Use the [Acode comparison and questions](../reports/2026-12-23-acode-linux.md#what-to-do-next)
+  to ask Play support separately about user commands, AI-issued commands, automatic
+  package reinstalls and backend changes. Describe the candidate as actually built;
+  keep the response. Another app’s listing is not approval. If Play cannot support
+  the agreed behavior, reconsider distribution rather than silently restricting it.
 - [ ] Approve AI safeguards and a real **in-app report** workflow: who receives reports,
   the HTTPS service, minimal report data, retention and who reviews/acts on reports.
   An email link or reports saved only on the phone is not a completed reporting service.
