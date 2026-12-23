@@ -10,6 +10,11 @@
 
 ---
 
+**Status:** Completed locally in `a3e9a74`. See [results and scope](../reports/2026-12-23-play-preflight.md).
+Instrumentation was compiled, not run; no upload or signed acceptance. The
+[follow-up plan](2026-12-23-pi-rpc-package-resolution.md) covers a separate
+configured-package installer, not a regression in the bundled search helpers.
+
 ### 1. Runtime
 
 - Reproduce missing `/usr/bin/{rg,fd}` and network fallback in the current TAR. Add offline lookup tests and an artifact check for the actual module and executable pair, including negative fixtures.

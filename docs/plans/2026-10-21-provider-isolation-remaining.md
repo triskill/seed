@@ -10,6 +10,17 @@
 
 ---
 
+## Current handoff — 2026-12-23
+
+Use [prerelease Phase 1a](2026-11-03-play-beta-prerelease.md#phase-1a--finish-provider-credential-isolation-without-limiting-agents)
+for the current release gates. The [broker checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
+addresses number precision and terminal SSE completion after the original Task 6
+review. Resume at Task 6's **server-owned transport**, caller identity, death,
+cancellation and deadline compatibility, not vault reimplementation. Keep the
+endpoint unavailable until verified. Coordinate companion lifetime with Phase 2.
+Earlier device commands and approvals below are historical, not permission to
+use devices, personal credentials or paid inference now.
+
 ## Starting state and constraints
 
 - Existing master plan: `docs/plans/2026-10-20-provider-key-isolation.md`. Tasks 1–2 are reviewed IPC/UID foundations; no production credential isolation is deployed.

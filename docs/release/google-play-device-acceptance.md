@@ -22,12 +22,15 @@ chat content, photos, coordinates or tester identities.
 | Check | 4 KB Android 15/16 | 16 KB Android 15/16 | Notes/evidence |
 | --- | --- | --- | --- |
 | Play installs signed `cz.trety.seed` on an empty test profile; old app untouched |  |  |  |
-| Extraction starts bundled PRoot, Python backend, Flask and Pi; no startup crash |  |  |  |
+| Extraction starts bundled PRoot, Python backend, Flask and Pi; verify active guest build ID and bundled `fd`/`rg` offline |  |  |  |
+| Managed Pi startup/reload with synthetic missing npm/Git packages: no implicit installs on fresh, updated or restored guest; no settings loss |  |  | **Pending RPC fix** |
+| Trusted and execution packages have distinct UIDs and expected signers; missing/incompatible companion fails closed; synthetic credentials stay outside guest |  |  | **Pending protected cutover** |
 | Provider setup with **test key**; chat produces a response and generates/edits local app |  |  |  |
 | App WebView shows generated app; terminal opens/executes; rotation and process recreation |  |  |  |
 | Camera/location/sensors: deny, allow once, remembered allow/revoke; no unexpected data upload |  |  |  |
 | Offline/provider errors/retry show honest state; no secret in logcat or shared report |  |  |  |
-| Foreground notification Stop, Android `dataSync` timeout and explicit Start/recovery |  |  | **BLOCKED: not implemented** |
+| Background hosting with UI closed; notification Stop ends backend and PTY without sticky relaunch; explicit Start recovers |  |  | **Pending lifecycle work** |
+| Test timeout for the actual declared service type where applicable; separately test Android Task Manager Stop and process death |  |  | Record OS, type and applicability |
 | Restart and Restore preserve documented generated app/settings/browser boundaries |  |  | Use disposable data only |
 | Play update from earlier signed test code to higher `versionCode` preserves expected data |  |  | Never use debug install as upgrade proof |
 | Play pre-launch report/device coverage/reviewer access and report-delivery flow checked |  |  | **BLOCKED until owner setup** |

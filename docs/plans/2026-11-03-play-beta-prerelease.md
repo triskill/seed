@@ -4,10 +4,16 @@
 
 **Branch:** `play-beta-prerelease`, based on `main` at `264f03a`
 
-**Status:** Implementation plan; owner confirmed unrestricted agents, continuous
-background operation and exact GPLv3. Internal testing is the provisional first
-track; no Play account exists. Credential-isolation completion is required.
-Remaining publication details are pending. No release clearance.
+**Status 2026-12-23:** Local [preflight](../reports/2026-12-23-play-preflight.md)
+complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
+exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
+Protected credentials are required but not deployed.
+
+**Next:** [Pi RPC package resolution](2026-12-23-pi-rpc-package-resolution.md)
+addresses the new [Acode investigation finding](../reports/2026-12-23-acode-linux.md).
+Proceed with Phase 1a transport and Phase 2 shutdown foundations independently of
+Play correspondence. Agree on companion process ownership before wiring Stop.
+No device, credential migration, signing or upload authorization is implied.
 
 ## Goal and baseline
 
@@ -18,10 +24,9 @@ goal after any applicable Closed testing and access approval. No Play developer
 account exists yet; this blocks upload, not local engineering. Beta status does
 not waive policy, privacy, licensing or platform requirements.
 
-The core ARM64 app and unsigned release build already exist. The latest recorded
-2026-10-12 audit reports 310 Python tests, 382 JVM tests per Android variant,
-lint and strict release packaging checks passing. These are historical results,
-not a new baseline run or signed/new-package device acceptance.
+The December preflight supersedes the October test counts and missing-helper
+finding for its rebuilt ARM64 image only. It is not signed/new-package device
+acceptance. Use the linked report for artifact hashes, measurements and checks.
 
 Primary inputs:
 
@@ -101,13 +106,11 @@ this is conditional on the actual account, not a universal or automatic approval
 
 **Files:** this plan; existing readiness/decision documents as needed.
 
-- [ ] Preserve confirmed D1/D3/D8 requirements and D6 license. Use provisional
-  Internal testing without waiting for account creation. Resolve actual platform/
-  policy feasibility, review credential-branch integration and keep remaining
-  publication details separate from local engineering prerequisites.
-- [ ] Review current official executable-code, AI, foreground-service, privacy,
-  target API, 16 KB and account-testing guidance. Record links/date and distinguish
-  interpretation from Google approval.
+- [x] Record D1/D3/D8 requirements, D6 license and provisional track. Branch
+  foundations are integrated; policy eligibility and cutover remain separate.
+- [x] Review official executable-code, AI, foreground-service, privacy, target API,
+  16 KB and testing guidance. See [December readiness](../release/google-play-readiness.md).
+  Recheck before submission; this is not Google approval.
 - [x] Capture branch/commit and existing dirty files. Initial `make verify` passed
   before integration (310 Python). Post-integration broker checkpoint passed
   `make verify` (320 Python; 438 app, 9 contract, 7 core JVM; debug lint), JS and
@@ -128,14 +131,17 @@ return to the owner and revise the Play-specific work rather than claim clearanc
 **Likely files:** runtime builder, pinned Pi sources/patches, worker/tool policy,
 release decision and provenance documents; exact edits follow the chosen design.
 
-- [ ] Trace bundled Pi native-helper downloads, shell/package installation,
-  self-update and backend mutation paths. Model-catalog JSON refresh is separate
-  from the missing rg/fd downloader; do not classify both as native downloads.
-- [ ] Document the chosen distribution design and its policy rationale. Seek
-  guidance on actual behavior where needed; support guidance is not final approval.
-- [ ] If approved, bundle pinned rg/fd and remove the missing-helper native-download
-  fallback. Add regressions and rebuild the runtime with refreshed inventories.
-  This narrow fix does not resolve unrestricted native installation by itself.
+- [x] Trace the original Pi helper downloader, shell/package installation,
+  self-update and backend mutation paths. Model-catalog JSON is distinct.
+- [x] Bundle pinned `rg`/`fd`, remove the missing-helper fallback, add regressions
+  and rebuild/inspect the isolated ARM64 guest and unsigned artifacts (`a3e9a74`).
+- [x] Compare Acode's bundled store bootstrap and post-install `apk` setup. Reproduce
+  Pi's separate missing-package resolver calls with synthetic npm/Git settings.
+- [ ] Follow the [RPC plan](2026-12-23-pi-rpc-package-resolution.md) for missing
+  configured packages on startup/reload, including retained settings after Restore.
+- [ ] Document the final distribution design. Ask about manual and AI-driven native
+  installs, automatic reinstalls, backend changes and idle hosting separately.
+  Another app's listing and support guidance are not final approval.
 - [ ] Assess the unrestricted design without adding execution restrictions. If
   eligibility cannot be substantiated, report the conflict and ask the owner about
   distribution. A restricted variant is outside the approved scope.
@@ -282,6 +288,9 @@ harmful-content handling for the supported beta configuration.
 
 **Likely files:** Settings UI/resources, privacy/Data Safety drafts and listing.
 
+- [x] Add local data-use and plaintext credential warnings, Chat first-send
+  agreement per visit and capability-transfer warnings. Device behavior, final
+  policy link and verified release flows remain outstanding.
 - [ ] Trace final release traffic: inference providers, pi.dev catalog, helper/
   update endpoints, reporting, telemetry and generated-code flows. Do not infer
   collection from dependencies alone or absence of collection from local storage.
@@ -316,6 +325,8 @@ inventory/source manifest and an in-app or accompanying readable notice page.
   update the README project declaration. This does not complete third-party/source
   obligations. Add per-file SPDX metadata only where ownership/scope is verified;
   do not apply project terms indiscriminately to third-party files.
+- [x] Ship five selected offline notices with byte checks in unsigned APK/AAB.
+  See the [dependency inventory](../release/dependency-inventory.md) for gaps.
 - [ ] Obtain exact notices, source, historical recipes and patches for shipped
   PRoot/loader, talloc, android-shmem, rebuilt Termux JNI and covered guest packages.
   Resolve ambiguous terms from the actual package, not current upstream HEAD.
@@ -364,6 +375,7 @@ release-critical findings and owner approval to proceed to publication preparati
   contact verification. Use Internal testing first; account absence does not block
   local work. Before later Open testing, complete any required qualifying Closed
   test/access application. Engineering does not shorten tester continuity rules.
+- [x] Prepare [draft graphics and regeneration instructions](../release/graphics/README.md).
 - [ ] Approve icon, feature graphic, genuine release screenshots, description,
   support details, countries/audience, content rating, Data Safety, App access and
   foreground-service declarations/video as requested by Console.

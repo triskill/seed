@@ -14,35 +14,53 @@ release blockers below remain.
 
 **Original design:** [`docs/plans/2026-06-30-seed-app-design.md`](docs/plans/2026-06-30-seed-app-design.md) (vision, architecture, and risks; some runtime details are superseded here).
 **Original phased plan:** [`docs/plans/2026-06-30-seed-v0.1-bootstrap.md`](docs/plans/2026-06-30-seed-v0.1-bootstrap.md) (historical task-by-task specification; current status lives in this TODO).
-**Pi config:** [`docs/pi-config.md`](docs/pi-config.md) — project-local `.pi/agent/`, default model (`deepseek-v4-flash` on `opencode-go`), `OPENCODE_API_KEY` env var, `SEED_PI_*` overrides.
+**Pi config:** [shared Pi settings and login](docs/pi-config.md). Provider credentials are currently in plain `auth.json`, accessible to same-UID code. Use disposable test data only.
 
 ---
 
-## Google Play public beta preparation
+## Google Play beta preparation — 2026-12-23
 
-Preparation branch: `app-store-preparation`; see
-[`execution report`](docs/reports/google-play-preparation.md) and
-[`readiness audit`](docs/release/google-play-readiness.md).
+`play-beta-prerelease` · **Hold upload, including Internal testing.** Internal is
+still the first intended track. Use the [phase plan](docs/plans/2026-11-03-play-beta-prerelease.md)
+for dependencies, [readiness](docs/release/google-play-readiness.md) for gates and
+[owner checklist](docs/release/google-play-human-tasks.md) for decisions.
 
-- [x] API 36 / compatible pinned tooling; unsigned AAB build and source-metadata ABI filtering.
-- [x] 25 artifact fixtures, 373 JVM tests per variant, both lint/build variants,
-  instrumentation compilation, 310 Python tests and scoped static checks.
-- [x] bundletool validation/delivered asset storage and representative ARM64
-  compressed download estimate (147,384,690 bytes); no Google approval implied.
-- [x] License/provenance inventory and owner-review privacy/Data Safety/listing drafts.
-- [x] Pinned Termux JNI rebuilt with real 16 KB ELF alignment; APK/AAB and strict release-check pass.
-- [x] Reproducible package metadata, fresh build gate, targeted permission hardening and shutdown audit.
-  Batch verification: 48 script tests, 380 JVM tests per variant, lint/builds pass;
-  see [engineering report](docs/reports/play-release-engineering-batch.md).
-- [ ] Full 16 KB PRoot/guest/PTY runtime and signed release-device acceptance.
-- [ ] Resolve unrestricted execution versus Play executable-code policy; no silent isolation.
-- [ ] AI safeguards/in-app reporting and foreground-service suitability/timeout handling.
-- [ ] GPL selected in principle; exact version/only-or-later confirmation and source obligations pending.
-- [ ] Public/in-app privacy, provider/telemetry/deletion review.
-- [ ] Signing/account/testing/publication decisions and signed new-package API 35/36 device acceptance.
+### Verified locally
 
-No upload or phone/data change performed. These are release gates, not optional
-polish; completing local preparation does not make the beta publishable.
+- [x] API 36, ARM64 unsigned APK/AAB, aligned Termux JNI, pinned `fd`/`rg` and
+  local-only Pi search helpers. Strict payload checks and bundletool validation;
+  [preflight evidence](docs/reports/2026-12-23-play-preflight.md) applies to the
+  rebuilt image, **not** older generated assets.
+- [x] `GPL-3.0-only` confirmed. Five packaged notices, Settings data-use and key
+  warnings, Chat first-send agreement, capability disclosures and draft graphics.
+- [x] Broker/vault foundations and [factory shutdown prerequisite](docs/reports/2026-11-05-factory-shutdown-prerequisite.md).
+  Neither the credential boundary nor whole-runtime Stop is active.
+- [x] [Acode comparison](docs/reports/2026-12-23-acode-linux.md): store bootstrap
+  is bundled; setup still installs packages. Not a policy ruling for Seed.
+
+### Next engineering work
+
+- [ ] **Start here:** [Pi RPC package resolution](docs/plans/2026-12-23-pi-rpc-package-resolution.md).
+  Test missing configured npm/Git packages on fresh and retained settings; avoid
+  implicit installs during managed startup/reload without limiting terminal use.
+- [ ] Phase 1a: finish authenticated broker transport and pinned-Pi adapter, then
+  companion UID execution, safe migration and verified two-package delivery. No
+  live credentials or trusted-UID fallback.
+- [ ] Phase 2: coordinate notification/binder/timeout Stop with Restore, PTY and
+  backend ownership; prove exit and explicit Start. Preserve continuous hosting
+  when the UI backgrounds. `dataSync` is time-limited, `specialUse` unapproved.
+- [ ] Phases 3–5: AI safeguards and working in-app reporting, verified privacy
+  flows and public policy, complete third-party notices and corresponding source.
+
+### Owner and acceptance gates
+
+- [ ] Seek Play guidance on manual vs AI native installs, startup reinstalls,
+  backend changes and continuous hosting. Keep unrestricted agents; if incompatible,
+  revisit distribution with the owner rather than silently changing the product.
+- [ ] Approve provider scope, reporting operations, privacy/contact details and
+  account setup. Authorize signing, testing and upload separately.
+- [ ] Phases 6–7: remeasure the final candidate and complete [signed ARM64 acceptance](docs/release/google-play-device-acceptance.md)
+  on Android 15/16 with 4 KB and 16 KB pages, including upgrade and Restore.
 
 ## Android namespace identity
 
@@ -62,9 +80,10 @@ source-path links below reflect the current tree.
 
 ## Status at a glance
 
-_Backlog reconciled against `main` commit `222a9f3` (including the Pi catalog
-update and runtime-readiness work). This is a documentation audit, not a new
-test run or device acceptance. Historical verification dates remain below._
+_The original phase records below are historical. The Play section above tracks
+current release work. Earlier encrypted Android settings and environment-injection
+notes are superseded by [shared Pi configuration](docs/pi-config.md); earlier
+phone results are not release acceptance for `cz.trety.seed`._
 
 | Phase | What | Status |
 |---|---|---|
@@ -127,8 +146,9 @@ verified exactly-once execution, openai-codex acceptance, or x86_64 acceptance.
   by explicit decision; see below.
 
 **Accepted execution policy:** keep agents unrestricted for flexibility; accept
-that model mistakes/generated Python can damage the same-UID environment. Do not
-track isolation as technical debt. Prefer native Settings-based known-good runtime
+that model mistakes/generated Python can damage the same-UID environment. Worker
+sandboxing is not planned; **isolating provider credentials in a separate trusted
+UID is required**. Prefer native Settings-based known-good runtime
 restoration, preserving user data by default; native Restore is now wired with
 confirmed stop and transactional replacement, verified on isolated device data. It cannot
 undo leaked credentials or recover lost data without backups. Existing
@@ -610,14 +630,11 @@ roughly by release risk rather than by the historical phase numbering.
 4. **Keep the prototype simple.** Flask runs as its own reloading process on
    7778; do not add WSGI mounting, transactional reload infrastructure, or an
    app-reload event unless a later accepted requirement needs it.
-5. **Secure the control plane and build inputs.** The middle-man tool allowlist
-   and encrypted credential injection are complete. Runtime capability checks
-   now protect control HTTP routes, embedded `/shell/exec`, and Chat WS; Flask
-   remains separate on 7778. Verify the complete transport/server-identity
-   boundary and separation of mutable content from privileged routes,
-   reduce same-UID/process-environment credential exposure, constrain worker
-   writes to the app workspace, and keep dependency-repository credentials out
-   of source control.
+5. **Secure the control plane and build inputs.** The middleman has a read-only
+   tool allowlist. Runtime capability checks protect control HTTP routes, embedded
+   `/shell/exec` and Chat WS; Flask remains separate on 7778. Verify transport
+   identity and the trusted broker boundary. Keep unrestricted worker tools and
+   keep dependency-repository credentials out of source control.
 6. **Finish Shell and Chat behavior.** The new Termux terminal replaces the
    Android HTTP command form and persists a lazy secondary-PRoot session across
    navigation. Validate it on direct-native x86_64 and ARM64; add focused
@@ -795,9 +812,8 @@ fresh verification.
 - **Provider-backed native ARM64 build is manually accepted; broader coverage
   remains.** Pipe-backed `PiRunner` starts both real pi RPC
   processes inside Android PRoot, and Chat surfaces the expected missing-key
-  response. Saved Android provider/model/key settings now enter new PRoot
-  generations through an allowlisted environment mapping. No operational key
-  was available for the historical verification. Validated agent-only apply is
+  response. The historical environment mapping has been replaced by shared
+  Pi settings and `auth.json`. Validated agent-only apply is
   now implemented; native ARM64 manual acceptance is recorded above, while
   automated and x86_64 provider-backed coverage remain pending.
 - **Prototype reload behavior is Flask's development reloader.** The generated
@@ -806,9 +822,8 @@ fresh verification.
 - **Security hardening is incomplete, but control authentication exists.**
   Capability checks protect control HTTP routes, embedded shell and Chat WS.
   Flask is separate on 7778 from FastAPI on 7777. Server-identity assurance and
-  same-UID/process-environment credential exposure still need review before
-  distribution. Android no longer sends keys over legacy config sync or writes
-  them to backend JSON.
+  separate-UID credential protection are still required before distribution.
+  Retiring the old `/config` route did not isolate the shared Pi auth file.
   The network-security and navigation allowlists restrict cleartext targets and
   top-level navigation; they are not authentication and do not comprehensively
   block HTTPS subresources. The middle-man now has both pi's read-only tool
@@ -943,9 +958,7 @@ restart cycles).
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e "./backend[dev]" -e "./webapp[dev]"
-# Set the API key for the default model (one-time, in your shell rc).
-# See docs/pi-config.md for the full story.
-export OPENCODE_API_KEY="sk-..."
+# See docs/pi-config.md for Pi settings; never commit login files.
 ./backend/scripts/dev.sh   # exports the repo webapp path and starts uvicorn + Flask
 # in another shell:
 curl http://127.0.0.1:7777/health    # {"status":"ok","flask":"up"}
@@ -953,21 +966,17 @@ curl -X POST http://127.0.0.1:7777/shell/exec -H 'Content-Type: application/json
      -d '{"command": "ls --color=auto /tmp"}'
 ```
 
-**Run tests:**
+**Run local checks (no device):**
 ```bash
-.venv/bin/python -m pytest backend/ webapp/ -v  # 134 passed
-./scripts/tests/runtime-tools-test.sh           # 31 passed
-
-cd android
-./gradlew --no-daemon :app:testDebugUnitTest  # 190 passed
-./gradlew --no-daemon :app:lintDebug :app:assembleDebug
-./gradlew --no-daemon :app:assembleDebugAndroidTest  # passes
-./gradlew --no-daemon :app:connectedDebugAndroidTest
-# On Moto G32 with the QEMU x86_64 asset set: NativeProotSmokeTest extracts the
-# rootfs and runs guest Python, but Pi RPC times out; later Compose methods may
-# report `No compose hierarchies found`. The connected suite is unaccepted.
-make run-phone-x86-test  # build/install/launch succeeds; not Pi-path acceptance.
+make verify verify-play-tools
+bash scripts/tests/runtime-tools-test.sh
+bash scripts/tests/apk-inventory-test.sh
+(cd android && ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleDebugAndroidTest)
 ```
+
+For fresh ARM64 assets use a clean, disposable worktree and the
+[runtime guide](docs/build-runtime.md). Building an instrumentation APK does
+not run it. Device operations require separate authorization.
 
 **Run the Phase 3 manual demo (no real pi / API key needed):**
 ```bash

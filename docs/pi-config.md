@@ -4,8 +4,10 @@ Seed's backend launches middleman, worker, and a lazy control Pi process using t
 
 The control process uses no tools, extensions, skills, or project context. An explicitly scoped provider can use `--models provider/*` for catalog discovery without choosing a hardcoded model. Before a model is selected, startup failures of chat agents do not prevent the control endpoints from being used. To reload a catalog after changing Pi configuration from a shell, request `GET /control/v1/models?refresh=true`; this restarts the lazy control process so it rereads Pi files. `GET /control/v1/config` reads the native files on each request.
 
+**Configured packages:** Pi 0.84.2 can attempt to install missing npm/Git packages from saved settings during resource discovery, even without an explicit install command. Disabling extensions is not the same as skipping package resolution. This is separate from the bundled `fd`/`rg` helpers and model-catalog refresh. See the [resolver evidence](reports/2026-12-23-acode-linux.md) and [planned RPC change](plans/2026-12-23-pi-rpc-package-resolution.md); the change is not active yet.
+
 Provider login is saved in `auth.json`, not in Android's encrypted preferences. The backend avoids returning key material from its configuration and model endpoints and strips curated credential environment variables and its runtime capability token from Pi children. This is **not** a guarantee of secret isolation from shell access or other processes running with the same guest user: filesystem permissions and the guest runtime determine who can read Pi's auth file. Protect the guest filesystem and backups accordingly. Save login confirms local persistence, not remote provider authentication.
 
 For local development, configure Pi's native files in the selected agent directory and start `./backend/scripts/dev.sh`. Do not commit `auth.json` or keys. The middleman is restricted to read-only tools (`read,grep,find,ls`); the worker has editing tools. Both receive their role prompts and the generated app URL. The generated Flask app runs separately on port 7778 from FastAPI on port 7777.
 
-Run backend tests with `cd backend && .venv/bin/python -m pytest tests`.
+Run backend tests from the repository root with `.venv/bin/python -m pytest backend/tests`.
