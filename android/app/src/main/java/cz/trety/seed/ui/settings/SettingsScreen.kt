@@ -112,6 +112,8 @@ fun SettingsScreen(
         HorizontalDivider()
         DeviceAccessSettings()
         HorizontalDivider()
+        DataUseAndNotices()
+        HorizontalDivider()
 
         Text(
             text = stringResource(R.string.settings_section_login),
@@ -119,6 +121,7 @@ fun SettingsScreen(
         )
         var newProvider by remember { mutableStateOf("") }
         ProviderDropdown(value = newProvider, providers = ProviderCatalog.PROVIDERS.map { it.id }, onValueChange = { newProvider = it })
+        CredentialWarning()
         OutlinedTextField(
             value = form.apiKey,
             onValueChange = viewModel::onApiKeyChange,

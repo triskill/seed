@@ -43,7 +43,7 @@ jarsigner -verify -verbose -certs /secure/private/seed-open-testing.aab
 # Read verification output: require "jar verified." and your expected signer.
 # jarsigner may exit 0 for an unsigned JAR; exit status alone is insufficient.
 python3 scripts/check-play-artifact.py /secure/private/seed-open-testing.aab \
-  --expected-abi arm64-v8a
+  --expected-abi arm64-v8a --verify-payload
 sha256sum /secure/private/seed-open-testing.aab
 ```
 

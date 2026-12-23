@@ -57,7 +57,24 @@ val rebuildTermuxAar by tasks.registering(Exec::class) {
     }
 }
 
+val noticeAssets = layout.buildDirectory.dir("generated/notice-assets")
+val stageNotices by tasks.registering(Sync::class) {
+    val licenses = listOf(
+        "LICENSE",
+        "third_party/termux-native/LICENSE.md",
+        "third_party/termux-native/Apache-2.0.txt",
+        "third_party/notices/fd-MIT.txt",
+        "third_party/notices/ripgrep-MIT.txt",
+    ).map { rootProject.file("../$it") }
+    // Required inputs: a missing notice must fail the build, not silently disappear.
+    licenses.forEach { inputs.file(it) }
+    from(licenses) { into("notices") }
+    into(noticeAssets)
+}
+tasks.named("preBuild").configure { dependsOn(stageNotices) }
+
 android {
+    sourceSets.getByName("main").assets.srcDir(noticeAssets)
     namespace = "cz.trety.seed"
     compileSdk = 36
 

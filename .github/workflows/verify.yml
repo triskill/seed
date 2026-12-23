@@ -39,8 +39,15 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Install API 36 SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
       - name: Release tooling contracts
-        run: make verify-play-tools
+        run: |
+          make verify-play-tools
+          node --test android/app/src/test/js/device-sdk.test.cjs
+          bash scripts/tests/runtime-tools-test.sh
+          bash scripts/tests/apk-inventory-test.sh
       - name: JVM unit tests and debug lint
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug

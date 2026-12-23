@@ -130,13 +130,14 @@ release-check:  ## build then inspect the freshly built unsigned release AAB
 		echo "!! release-check requires PLAY_BUNDLE=$(RELEASE_BUNDLE_OUTPUT); use PLAY_ARTIFACT for manual audits" >&2; exit 2; \
 	fi
 	@$(MAKE) --no-print-directory bundle-release
-	@python3 scripts/check-play-artifact.py "$(PLAY_BUNDLE)" --expected-abi "$(PLAY_ABI)"
+	@python3 scripts/check-play-artifact.py "$(PLAY_BUNDLE)" --expected-abi "$(PLAY_ABI)" --verify-payload
 
 check-play-artifact:  ## inspect Play APK/AAB for the beta ABI and release contract
-	@python3 scripts/check-play-artifact.py "$(PLAY_ARTIFACT)" --expected-abi "$(PLAY_ABI)"
+	@python3 scripts/check-play-artifact.py "$(PLAY_ARTIFACT)" --expected-abi "$(PLAY_ABI)" --verify-payload
 
 verify-play-tools:  ## run all Play release tool fixture tests (no device)
-	@python3 -m unittest discover -s scripts/tests -p 'test_play_artifact.py'
+	@node --test scripts/tests/pi-tools-manager.test.mjs
+	@python3 -m unittest discover -s scripts/tests -p 'test_play_*.py'
 	@python3 -m unittest discover -s scripts/tests -p 'test_runtime_inventory.py'
 	@python3 -m unittest discover -s scripts/tests -p 'test_release_check.py'
 	@python3 -m unittest discover -s scripts/tests -p 'test_termux_rebuild.py'

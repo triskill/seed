@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <defs>
+    <radialGradient id="light" cx="71%" cy="50%" r="68%">
+      <stop stop-color="#105741"/><stop offset="1" stop-color="#062F27"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1.3" fill="#8BEAB7" opacity=".21"/>
+    </pattern>
+  </defs>
+  <rect width="1024" height="500" fill="url(#light)"/>
+  <path fill="url(#grid)" d="M480 0H1024V500H480Z"/>
+  <g fill="none" stroke="#69E8A6" stroke-width="1.5" opacity=".19">
+    <circle cx="720" cy="250" r="194"/><circle cx="720" cy="250" r="238"/>
+  </g>
+  <g fill="#89EAB3"><circle cx="720" cy="56" r="5"/><circle cx="914" cy="250" r="5"/><circle cx="552" cy="418" r="5"/></g>
+  <g font-family="Lato">
+    <text x="110" y="260" font-weight="900" font-size="142" letter-spacing="-3" fill="#F7FFF1">Seed</text>
+    <text x="117" y="323" font-weight="700" font-size="32" fill="#CCFA68">Build a local app with AI</text>
+  </g>
+  <g transform="translate(530.56 60.56) scale(.74)">
+    <g id="sprout">
+    <path fill="none" stroke="#F7FFF1" stroke-width="39" stroke-linecap="round" stroke-linejoin="round" d="M148 239 L73 310 L148 381 M364 239 L439 310 L364 381"/>
+    <path fill="#61EBA2" d="M244 295 C259 220 234 183 187 159 C226 169 247 192 256 211 C270 171 296 144 337 126 C281 164 277 207 270 255 Z"/>
+    <path fill="#61EBA2" d="M244 201 C158 212 129 168 126 116 C201 109 244 140 244 201 Z"/>
+    <path fill="#CCFA68" d="M257 191 C256 113 305 75 395 77 C390 149 350 198 257 191 Z"/>
+    <path fill="#CCFA68" d="M302 232 C325 272 319 357 274 398 C237 432 178 405 191 344 C201 298 252 245 302 232 Z"/>
+    <path fill="#61EBA2" d="M302 232 C325 272 319 357 274 398 C252 418 223 417 205 400 C263 380 295 309 302 232 Z"/>
+  </g>
+  </g>
+</svg>

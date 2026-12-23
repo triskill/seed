@@ -1,8 +1,8 @@
 {
   "scope": "Installed package metadata only; not a complete SBOM or license clearance. Vendored files/binaries and exact license texts require additional review. Includes manifests in examples where versioned.",
   "source": "android/app/src/main/assets/linux/rootfs.tar.gz",
-  "source_sha256": "e343c38b3a9f001d65930d7e7b3fa746cd57c09c53eb63286df7d960a67ff491",
-  "source_size_bytes": 133990913,
+  "source_sha256": "d2a6623054720c1150379368d564de131e21ce6b608b1dc51102267921bfc4ed",
+  "source_size_bytes": 136794073,
   "alpine": [
     {
       "name": "ada-libs",
@@ -63,6 +63,11 @@
       "name": "ca-certificates-bundle",
       "version": "20260611-r0",
       "declared_license": "MPL-2.0 AND MIT"
+    },
+    {
+      "name": "fd",
+      "version": "10.2.0-r0",
+      "declared_license": "MIT Apache-2.0"
     },
     {
       "name": "gdbm",
@@ -270,6 +275,11 @@
       "declared_license": "GPL-3.0-or-later"
     },
     {
+      "name": "ripgrep",
+      "version": "14.1.1-r0",
+      "declared_license": "MIT OR Unlicense"
+    },
+    {
       "name": "scanelf",
       "version": "1.3.8-r1",
       "declared_license": "GPL-2.0-only"
@@ -351,9 +361,9 @@
     },
     {
       "name": "PyYAML",
-      "version": "6.0.3",
+      "version": "6.0.5",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/pyyaml-6.0.3.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/pyyaml-6.0.5.dist-info/METADATA"
     },
     {
       "name": "Werkzeug",
@@ -363,9 +373,9 @@
     },
     {
       "name": "annotated-doc",
-      "version": "0.0.5",
+      "version": "0.0.7",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/annotated_doc-0.0.5.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/annotated_doc-0.0.7.dist-info/METADATA"
     },
     {
       "name": "annotated-types",
@@ -375,9 +385,9 @@
     },
     {
       "name": "anyio",
-      "version": "4.15.1",
+      "version": "4.16.0",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/anyio-4.15.1.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/anyio-4.16.0.dist-info/METADATA"
     },
     {
       "name": "autocommand",
@@ -399,21 +409,21 @@
     },
     {
       "name": "certifi",
-      "version": "2026.7.22",
+      "version": "2026.11.20",
       "declared_license": "MPL-2.0",
-      "metadata_path": "usr/lib/python3.12/site-packages/certifi-2026.7.22.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/certifi-2026.11.20.dist-info/METADATA"
     },
     {
       "name": "click",
-      "version": "8.5.0",
+      "version": "8.5.1",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/click-8.5.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/click-8.5.1.dist-info/METADATA"
     },
     {
       "name": "fastapi",
-      "version": "0.142.2",
+      "version": "0.168.4",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/fastapi-0.142.2.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/fastapi-0.168.4.dist-info/METADATA"
     },
     {
       "name": "h11",
@@ -429,21 +439,21 @@
     },
     {
       "name": "httptools",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/httptools-0.8.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/httptools-0.9.0.dist-info/METADATA"
     },
     {
       "name": "httpx",
-      "version": "0.28.1",
+      "version": "0.29.0",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/httpx-0.28.1.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/httpx-0.29.0.dist-info/METADATA"
     },
     {
       "name": "idna",
-      "version": "3.20",
+      "version": "3.22",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/idna-3.20.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/idna-3.22.dist-info/METADATA"
     },
     {
       "name": "importlib_metadata",
@@ -495,9 +505,9 @@
     },
     {
       "name": "opentelemetry-api",
-      "version": "1.45.0",
+      "version": "1.46.2",
       "declared_license": "Apache-2.0",
-      "metadata_path": "usr/lib/python3.12/site-packages/opentelemetry_api-1.45.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/opentelemetry_api-1.46.2.dist-info/METADATA"
     },
     {
       "name": "packaging",
@@ -525,15 +535,15 @@
     },
     {
       "name": "pydantic",
-      "version": "2.13.5",
+      "version": "2.14.4",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/pydantic-2.13.5.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/pydantic-2.14.4.dist-info/METADATA"
     },
     {
       "name": "pydantic_core",
-      "version": "2.46.5",
+      "version": "2.50.5",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/pydantic_core-2.46.5.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/pydantic_core-2.50.5.dist-info/METADATA"
     },
     {
       "name": "pyparsing",
@@ -550,14 +560,14 @@
     {
       "name": "seed-app",
       "version": "0.0.1",
-      "declared_license": "TBD",
+      "declared_license": "GPL-3.0-only",
       "metadata_path": "usr/lib/python3.12/site-packages/seed_app-0.0.1.dist-info/METADATA"
     },
     {
       "name": "starlette",
-      "version": "1.7.0",
+      "version": "1.11.2",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/starlette-1.7.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/starlette-1.11.2.dist-info/METADATA"
     },
     {
       "name": "tomli",
@@ -573,9 +583,9 @@
     },
     {
       "name": "typing-inspection",
-      "version": "0.4.4",
+      "version": "0.4.5",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/typing_inspection-0.4.4.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/typing_inspection-0.4.5.dist-info/METADATA"
     },
     {
       "name": "typing_extensions",
@@ -591,15 +601,15 @@
     },
     {
       "name": "uvicorn",
-      "version": "0.54.0",
+      "version": "0.58.0",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/uvicorn-0.54.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/uvicorn-0.58.0.dist-info/METADATA"
     },
     {
       "name": "uvloop",
-      "version": "0.23.0",
+      "version": "0.24.0",
       "declared_license": "MIT License",
-      "metadata_path": "usr/lib/python3.12/site-packages/uvloop-0.23.0.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/uvloop-0.24.0.dist-info/METADATA"
     },
     {
       "name": "watchfiles",
@@ -609,9 +619,9 @@
     },
     {
       "name": "websockets",
-      "version": "17.2",
+      "version": "17.4",
       "declared_license": "BSD-3-Clause",
-      "metadata_path": "usr/lib/python3.12/site-packages/websockets-17.2.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/websockets-17.4.dist-info/METADATA"
     },
     {
       "name": "wheel",

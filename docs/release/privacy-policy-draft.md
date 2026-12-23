@@ -19,8 +19,9 @@ ARM64 devices; support and limitations must match the final listing.
 
 ## AI providers and off-device processing
 
-Using AI features sends conversation prompts and task context to the configured
-provider. Depending on the work, context can include generated code, file contents,
+Before sending the first message each visit, Chat asks you to agree to send
+conversation prompts and task context to the configured AI provider. Cancelling
+leaves the draft unsent. Leaving Chat does not cancel work already started. Depending on the work, context can include generated code, file contents,
 errors, tool results and data the agent reads. The provider receives credentials
 or authentication needed to perform requests. Network connections can disclose
 ordinary connection metadata such as IP address to the receiving service.
@@ -32,9 +33,9 @@ provider deletion without evidence.]** Do not enter sensitive information you ar
 not authorized to send. Disconnecting Seed does not erase provider-held data.
 
 Model catalog refresh also contacts Pi's `https://pi.dev/api/models/providers/`
-endpoint. Bundled Pi can attempt GitHub native-helper downloads when tools are
-missing. This is a source finding, not a measured network trace or a completed
-third-party data assessment; the final release design must resolve these flows.
+endpoint. The rebuilt guest bundles its search tools rather than downloading
+them when missing. Other commands, including package installs and updates, can
+still contact third parties. Verify actual network traffic for the final build.
 
 No developer-operated cloud backend is part of the currently documented runtime
 architecture. This is not a guarantee that all data stays on the device: providers,

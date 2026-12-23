@@ -1,6 +1,6 @@
 # Google Play public beta — owner checklist
 
-**Not ready to publish.** Public beta means **Open testing**, not Internal testing.
+**Not ready to publish.** Aim for **Internal testing first**, not Production. Public beta means Open testing. See the [latest preflight](../reports/2026-12-23-play-preflight.md).
 Do not upload until the engineering/policy gates in [readiness](google-play-readiness.md)
 are closed. Never put keys, passwords or tester personal data in this repository.
 
@@ -9,13 +9,15 @@ are closed. Never put keys, passwords or tester personal data in this repository
 - [ ] Resolve executable-code eligibility. Seed's unrestricted agents/shell can download
   and execute native programs outside Play. The interpreter exception does **not**
   automatically permit this. Ask Play policy support about the actual behavior and
-  keep their response. Choose a compliant restricted Play build, a substantiated
-  accepted design, or a different distribution route. Restrictions need your approval.
+  keep their response. The updated guest removes automatic Pi helper downloads,
+  not unrestricted native execution. Under the existing owner decision, if Play
+  cannot support that behavior, reconsider distribution rather than silently restricting it.
 - [ ] Approve AI safeguards and a real **in-app report** workflow: who receives reports,
   the HTTPS service, minimal report data, retention and who reviews/acts on reports.
   An email link or reports saved only on the phone is not a completed reporting service.
-- [ ] Choose the foreground-runtime behavior: only while actively used, or a justified
-  background use case/type with a Console declaration and demonstration video.
+- [ ] Substantiate the requested continuous background use case and a suitable
+  service type with a Console declaration and demonstration video. Require a working
+  user Stop, timeout cleanup and explicit restart. `dataSync` is time-limited.
   Do not select `specialUse` merely to avoid `dataSync` time limits.
 
 ## 2. Account and testing access (start early)
@@ -29,8 +31,8 @@ are closed. Never put keys, passwords or tester personal data in this repository
 
 ## 3. Legal, privacy and support
 
-- [ ] Confirm the exact project license (GPL version and **only / or later**), copyright
-  holder, and redistribution rights. Have required third-party notices and exact
+- [x] Original Seed project terms are **GPL-3.0-only**.
+- [ ] Confirm copyright holder and redistribution rights. Have required third-party notices and exact
   corresponding source/build instructions prepared for the shipped binaries/rootfs.
 - [ ] Provide developer/legal identity, monitored support/privacy contact, intended
   countries and audience/age range. Approve provider terms, retention/deletion,
@@ -51,7 +53,8 @@ are closed. Never put keys, passwords or tester personal data in this repository
   Preserve old app data. Set up Play App Signing and a securely backed-up upload key.
   Keep passwords/keystores out of Git and chat; use the
   [owner-only signing handoff](google-play-signing-handoff.md) after release gates close.
-- [ ] Approve name/descriptions, 512×512 Play icon, 1024×500 feature graphic and
+- [ ] Approve [name/descriptions](store-listing-draft.md), [512×512 Play icon and
+  1024×500 feature graphic](graphics/README.md) and
   at least two genuine phone screenshots. Complete audience, content rating, ads,
   App access, Data Safety and foreground-service declarations as Console requests.
 - [ ] Provide reviewer instructions and working, limited test access for provider-gated
@@ -60,6 +63,8 @@ are closed. Never put keys, passwords or tester personal data in this repository
 
 ## 5. Test the final signed build, then authorize release
 
+- [ ] Verify the credential boundary and companion delivery on actual installed packages.
+  The current app still allows agents to read provider keys. Do not supply personal keys.
 - [ ] Supply an authorized ARM64 test device and a **16 KB-page** device/emulator.
   Test Play-delivered release on Android 15/16: first launch, provider/chat/generated
   app/terminal, deny/grant permissions, offline/error paths, Stop/timeout/restart,

@@ -1,16 +1,16 @@
 {
-  "review_date": "2026-10-07",
+  "review_date": "2026-12-23",
   "scope": "Unsigned local artifacts and synthetic ARM64/API36/420dpi/en device specification; not Google approval, signed release, installation or 16KB runtime acceptance.",
   "package": "cz.trety.seed",
   "target_sdk": 36,
   "min_sdk": 26,
   "aab": {
-    "bytes": 147577537,
-    "sha256": "ba8b8dacc7265ec56a1d9e929da974fde9b73958b8acb36a4c09f092efdddb82"
+    "bytes": 150440355,
+    "sha256": "960522d1e6b6144e2388fdd17bc522c7a6666a5029e6c6000a31785743784d45"
   },
   "unsigned_apk": {
-    "bytes": 403939179,
-    "sha256": "e139ffe3a313748f9377ad3c55b63e6fe5c88f876c046a680b30a0b006c5f9d9"
+    "bytes": 411089692,
+    "sha256": "05869abf2c49db5223f18684606b3be817d71add932fa60e3c8086beeb90c878"
   },
   "bundletool": {
     "version": "1.18.3",
@@ -28,14 +28,14 @@
       "screenDensity": 420,
       "sdkVersion": 36
     },
-    "estimated_download_bytes_min": 147384954,
-    "estimated_download_bytes_max": 147384954,
+    "estimated_download_bytes_min": 150233873,
+    "estimated_download_bytes_max": 150233873,
     "delivered_assets": [
       {
         "split": "splits/base-master.apk",
         "asset": "assets/linux/rootfs.tar",
         "compression": 0,
-        "bytes": 389949952
+        "bytes": 397025792
       },
       {
         "split": "splits/base-master.apk",
@@ -47,17 +47,17 @@
   },
   "artifact_inventory": {
     "ok": true,
-    "artifact_bytes": 147577537,
+    "artifact_bytes": 150440355,
     "format": "AAB",
     "expected_abi": "arm64-v8a",
     "abis": [
       "arm64-v8a"
     ],
     "rootfs": {
-      "bytes": 389949952,
-      "compressed_bytes": 133875410,
+      "bytes": 397025792,
+      "compressed_bytes": 136663806,
       "compression_method": 8,
-      "compression_ratio": 2.9127825042702016
+      "compression_ratio": 2.9051275800119307
     },
     "runtime_metadata": {
       "bytes": 160,
@@ -170,12 +170,13 @@
     "errors": [],
     "limitations": [
       "Local resource guardrails (2 GiB artifact, 32 MiB directory, 20000 entries, 128 native files, 256 MiB native reads) are not Play limits; ZIP64/multidisk archives are unsupported.",
-      "Path-only credential/debris scan: not a complete credential scan or provenance audit; rootfs contents are not read.",
+      "Path-only ZIP credential/debris scan: not a complete credential scan or provenance audit.",
       "No manifest identity/protobuf validation, signing validation, or Play approval determination.",
       "Raw ZIP sizes are not Play download/delivery sizes; AAB delivery requires bundletool/Play Console validation.",
       "AAB container asset compression is independent of delivered APK compression: BundleConfig.pb compression globs and delivered APK openFd assets must be verified using bundletool; this checker does not parse BundleConfig.pb.",
       "ELF segment checks do not establish delivered APK ZIP alignment or physical 16 KiB device runtime compatibility."
-    ]
+    ],
+    "payload_check_requested": true
   },
   "termux_native_rebuild": {
     "ndk": "28.2.13676358",
@@ -189,7 +190,7 @@
     },
     "outputs": {
       "arm64-v8a": {
-        "sha256": "7d1b31c50d044b0f25438540ed12744c554bba79ef50ff0c1c557e5f90e9b7d8",
+        "sha256": "faa820f08cd89bf7bc3ffd2c5b3beb7dfe4dee652eb007cf03e1372502e31881",
         "loads": [
           {
             "offset": 0,
@@ -206,7 +207,7 @@
         "symbols": "000000000000179c T Java_com_termux_terminal_JNI_close\n0000000000001020 T Java_com_termux_terminal_JNI_createSubprocess\n0000000000001700 T Java_com_termux_terminal_JNI_setPtyUTF8Mode\n00000000000016c0 T Java_com_termux_terminal_JNI_setPtyWindowSize\n0000000000001754 T Java_com_termux_terminal_JNI_waitFor\n"
       },
       "x86_64": {
-        "sha256": "7e9d2fa079bc77b929dd43b6981ab615e146bc43fb75609dc0f27faa9e60955d",
+        "sha256": "1577ef2e8eded80a0046e12b8651ebe9285052020e8fce11493ee9e8e58fb2a2",
         "loads": [
           {
             "offset": 0,
@@ -223,7 +224,7 @@
         "symbols": "00000000000016f7 T Java_com_termux_terminal_JNI_close\n0000000000000ffc T Java_com_termux_terminal_JNI_createSubprocess\n0000000000001673 T Java_com_termux_terminal_JNI_setPtyUTF8Mode\n000000000000163a T Java_com_termux_terminal_JNI_setPtyWindowSize\n00000000000016c0 T Java_com_termux_terminal_JNI_waitFor\n"
       }
     },
-    "aar_sha256": "f6e6b348c61a383bde4679a422610bc763bfbffe300c5b3792e36e46c5e88bd3"
+    "aar_sha256": "fefb66481152bd10b98ca5d9326fd79e91859855f81855250ff6b87185f51b30"
   },
-  "supersedes": "Original preparation measurements before pinned Termux native rebuild; see reports/play-release-engineering-batch.md"
+  "supersedes": "October unsigned local measurements; see docs/reports/2026-12-23-play-preflight.md"
 }

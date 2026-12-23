@@ -42,6 +42,15 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun dataUseAndCredentialWarningPrecedeKeyEntry() {
+        val source = settingsScreenSource()
+        val login = source.indexOf("R.string.settings_section_login")
+        val key = source.indexOf("value = form.apiKey")
+        assertTrue("Missing data use section", source.indexOf("DataUseAndNotices()") in 0 until login)
+        assertTrue("Missing warning before API key", source.indexOf("CredentialWarning()") in login until key)
+    }
+
+    @Test
     fun settingsScreenDeclaresUpdateActionAndProgress() {
         val source = settingsScreenSource()
         assertTrue(source.contains("\"settings-update-models\""))

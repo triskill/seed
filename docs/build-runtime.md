@@ -40,6 +40,38 @@ That target validates/builds the ARM64 runtime and then installs the matching
 APK. To return to emulator development afterward, rebuild x86_64 before
 running `make run`.
 
+## Bundled search tools
+
+Build a **fresh** runtime (`make runtime RUNTIME_ARCH=arm64` for Play) in a
+clean checkout before `make release-check`. The generator replaces local assets
+and metadata. Do not copy a new build ID onto an old guest. On-device updates
+with existing app/config data require preserving Restore; verify upgrades on a
+disposable installation, not personal data.
+
+The builder pins the Alpine 3.22.5 image index and installs Alpine v3.22 community
+`fd=10.2.0-r0` and `ripgrep=14.1.1-r0` for the target architecture. The original
+Pi 0.84.2 `dist/utils/tools-manager.js` must match the pinned SHA-256 before
+replacement with `scripts/pi-tools-manager.mjs`. It resolves only executable
+`/usr/bin/fd` and `/usr/bin/rg` and reports unavailable rather than downloading
+or consulting a per-user cache. This is not a shell sandbox. The `find`, `grep`
+and interactive callers use the same `ensureTool` interface. A Pi update requires
+reviewing callers, exports and any new downloader paths before refreshing pins.
+
+`make verify-play-tools` requires Python 3.11+ and Node 22.19+; it exercises
+missing/helper lookup and synthetic artifacts. The Make release checks stream
+the uncompressed guest TAR and compare both helper ELF hashes, executable mode,
+the replacement JS bytes and five packaged notices. Old guest images should fail.
+The smaller direct Python ZIP-only check does not include that gate unless
+`--verify-payload` is supplied. The TAR check is for locally built artifacts,
+not untrusted arbitrary archives or a complete provenance scan.
+
+Sources: [fd MIT text](https://github.com/sharkdp/fd/blob/v10.2.0/LICENSE-MIT),
+[ripgrep MIT text](https://github.com/BurntSushi/ripgrep/blob/14.1.1/LICENSE-MIT),
+[fd Alpine recipe](https://gitlab.alpinelinux.org/alpine/aports/-/tree/6ea9595a6bd16fef380d9c682cb7eba54fc8f432/community/fd),
+[ripgrep Alpine recipe](https://gitlab.alpinelinux.org/alpine/aports/-/tree/4e899d119e4c983a938436d6f397a509521225d1/community/ripgrep).
+The vendored MIT texts are under `third_party/notices/`. These are not a full
+inventory of Rust dependencies or matching-source delivery for the whole app.
+
 ## Pi model catalog updates
 
 The image pins **Pi 0.84.2** and checks **Node >=22.19.0** before npm

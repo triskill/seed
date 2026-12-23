@@ -36,8 +36,9 @@ Durable chat/history and broad device acceptance are incomplete.
 
 ## Assets and declarations still needed
 
-- Approved icon, feature graphic, phone screenshots from the actual release UI;
-  no screenshots captured automatically by this preparation.
+- Review [proposed icon](graphics/icon.png) and [feature graphic](graphics/feature.png)
+  and decide on [matching launcher branding](graphics/README.md). Capture at least
+  two genuine release phone screenshots with non-sensitive sample data; none supplied.
 - Verified developer identity/contact and public privacy/support URLs.
 - Honest content rating, target audience/age and countries. No invented child-safe
   claim; assess AI content and in-app reporting requirements.

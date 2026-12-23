@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
@@ -25,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,16 +57,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  *   - `imePadding()` so the input bar is pushed up
  *     above the soft keyboard.
  *
- * **No backend wiring yet.** `ChatViewModel.send()`
- * just appends a [ChatMessage.User] to the in-memory
- * list. The WebSocket client lands in Phase 6.2
- * (Task 6.2, `ChatWebSocket`); the screen wiring
- * lands in Phase 6.3 (Task 6.3, "Wire Chat screen").
- * Both phases will only *add* behaviour to the
- * existing ViewModel methods — the public API
- * ([ChatViewModel.messages], [ChatViewModel.inputText],
- * [ChatViewModel.onInputChange], [ChatViewModel.send])
- * stays the same.
+ * The first send each visit requires confirmation before forwarding
+ * the prompt to the local orchestrator and its external AI providers.
  *
  * **ViewModel scoping:** `viewModel()` defaults to
  * the closest [androidx.lifecycle.ViewModelStoreOwner],
@@ -91,6 +87,25 @@ fun ChatScreen(
     val roleHealth by viewModel.roleHealth.collectAsState()
     var showDebug by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val showDisclosure by viewModel.showDisclosure.collectAsState()
+    DisposableEffect(viewModel) { onDispose { viewModel.leaveChat() } }
+    if (showDisclosure) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDisclosure,
+            title = { Text("Send data to your AI provider?") },
+            text = {
+                Text(
+                    "To build your app, Seed sends your messages and task context to the configured AI provider. " +
+                        "This can include past chats, files, code and command results. The provider may retain this data and charge for use.\n\n" +
+                        "Agents can run commands, change files and read saved keys. Only send data you can share. " +
+                        "This choice applies to messages until you leave Chat. Work already started can continue in the background.",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmSend) { Text("Agree and send") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissDisclosure) { Text("Cancel") } },
+        )
+    }
 
     // Auto-scroll to the bottom whenever the list
     // grows. Keyed on `messages.size` so this only

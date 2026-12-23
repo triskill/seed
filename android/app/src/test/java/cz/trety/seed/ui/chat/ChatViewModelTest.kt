@@ -74,6 +74,52 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
     }
 
+    @Test fun `first chat send requires an affirmative choice before transport`() = runTest {
+        val vm = ChatViewModel(chat = fakeChat)
+        vm.onInputChange("private draft")
+        vm.send()
+        assertTrue(fakeChat.sent.isEmpty())
+        assertEquals("private draft", vm.inputText.value)
+        assertTrue(vm.showDisclosure.value)
+        vm.dismissDisclosure()
+        vm.confirmSend()
+        assertTrue(fakeChat.sent.isEmpty())
+        vm.send()
+        vm.confirmSend()
+        vm.confirmSend()
+        assertEquals(listOf("private draft"), fakeChat.sent)
+        vm.onInputChange("next draft")
+        vm.send()
+        assertEquals(2, fakeChat.sent.size)
+        vm.leaveChat()
+        vm.onInputChange("another draft")
+        vm.send()
+        assertTrue(vm.showDisclosure.value)
+        assertEquals(2, fakeChat.sent.size)
+    }
+
+    @Test fun `blank or changed drafts never inherit a pending confirmation`() = runTest {
+        val vm = ChatViewModel(chat = fakeChat)
+        vm.onInputChange(" ")
+        vm.send()
+        assertTrue(!vm.showDisclosure.value)
+        vm.onInputChange("draft")
+        vm.send()
+        vm.onInputChange("different")
+        vm.confirmSend()
+        assertTrue(fakeChat.sent.isEmpty())
+        vm.send()
+        vm.leaveChat()
+        vm.confirmSend()
+        assertTrue(fakeChat.sent.isEmpty())
+    }
+
+    private fun ChatViewModel.sendAndConfirm() {
+        send()
+        assertTrue(showDisclosure.value)
+        confirmSend()
+    }
+
     @Test fun `connection transitions and task status appear in debug history`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         fakeChat.state.value = ChatWebSocket.ConnectionState.CONNECTED
@@ -99,7 +145,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("original")
-        vm.send()
+        vm.sendAndConfirm()
         assertEquals("original", vm.inputText.value)
         assertTrue(vm.sendPending.value)
         vm.onInputChange("new draft")
@@ -113,7 +159,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("important prompt")
-        vm.send()
+        vm.sendAndConfirm()
         fakeChat.emit(ChatEvent.UserAck("wrong", true, null))
         assertTrue(vm.sendPending.value)
         fakeChat.emit(ChatEvent.UserAck(fakeChat.requestIds.single(), false, "busy"))
@@ -128,7 +174,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("important")
-        vm.send()
+        vm.sendAndConfirm()
         val id = fakeChat.requestIds.single()
         fakeChat.state.value = ChatWebSocket.ConnectionState.RECONNECTING
         assertTrue(!vm.sendPending.value)
@@ -147,7 +193,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("important")
-        vm.send()
+        vm.sendAndConfirm()
         val id = fakeChat.requestIds.single()
         advanceTimeBy(10_001)
         runCurrent()
@@ -165,7 +211,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("A")
-        vm.send()
+        vm.sendAndConfirm()
         val a = fakeChat.requestIds.last()
         advanceTimeBy(10_001)
         runCurrent()
@@ -187,7 +233,7 @@ class ChatViewModelTest {
         fakeChat.autoAck = false
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("A")
-        vm.send()
+        vm.sendAndConfirm()
         val a = fakeChat.requestIds.last()
         advanceTimeBy(10_001)
         runCurrent()
@@ -206,7 +252,7 @@ class ChatViewModelTest {
         val vm = ChatViewModel(chat = fakeChat)
         fakeChat.sendAccepted = false
         vm.onInputChange("hello")
-        vm.send()
+        vm.sendAndConfirm()
         assertEquals("hello", vm.inputText.value)
         assertTrue(vm.messages.value.none { it is ChatMessage.User })
         assertEquals(SystemEventKind.ERROR, (vm.messages.value.last() as ChatMessage.System).kind)
@@ -262,7 +308,7 @@ class ChatViewModelTest {
         val vm = ChatViewModel(chat = fakeChat)
         fakeChat.emit(ChatEvent.MiddlemanLine("first"))
         vm.onInputChange("next")
-        vm.send()
+        vm.sendAndConfirm()
         fakeChat.emit(ChatEvent.MiddlemanLine("second"))
         fakeChat.emit(ChatEvent.TaskStatus("task-1", "running", null))
         fakeChat.emit(ChatEvent.MiddlemanLine("third"))
@@ -372,7 +418,7 @@ class ChatViewModelTest {
     fun `send appends a user message`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("hello")
-        vm.send()
+        vm.sendAndConfirm()
 
         val messages = vm.messages.value
         assertEquals(1, messages.size)
@@ -385,7 +431,7 @@ class ChatViewModelTest {
     fun `send clears the input after sending`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("hello")
-        vm.send()
+        vm.sendAndConfirm()
         assertEquals("", vm.inputText.value)
     }
 
@@ -416,7 +462,7 @@ class ChatViewModelTest {
     fun `send appends multiple messages in order`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("first")
-        vm.send()
+        vm.sendAndConfirm()
         vm.onInputChange("second")
         vm.send()
         vm.onInputChange("third")
@@ -433,7 +479,7 @@ class ChatViewModelTest {
     fun `send trims leading and trailing whitespace before storing`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("  hello world  ")
-        vm.send()
+        vm.sendAndConfirm()
 
         val messages = vm.messages.value
         assertEquals(1, messages.size)
@@ -454,7 +500,7 @@ class ChatViewModelTest {
     fun `send forwards the trimmed text to the transport`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("  hello world  ")
-        vm.send()
+        vm.sendAndConfirm()
         // The user bubble shows the trimmed text
         // (asserted elsewhere); the WS frame
         // also carries the trimmed text — the
@@ -505,7 +551,7 @@ class ChatViewModelTest {
     @Test fun `user and middleman replies remain ordered`() = runTest {
         val vm = ChatViewModel(chat = fakeChat)
         vm.onInputChange("add a habit tracker")
-        vm.send()
+        vm.sendAndConfirm()
         fakeChat.emit(ChatEvent.MiddlemanLine("what columns?"))
         fakeChat.emit(ChatEvent.WorkerLine("creating schema"))
         fakeChat.emit(ChatEvent.Complete("done"))

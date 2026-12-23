@@ -30,16 +30,21 @@ storage is not a guarantee of encryption or isolation from agent execution.
 
 ### Google Play beta preparation
 
-Work is tracked in the [execution plan](docs/plans/2026-10-07-app-store-preparation.md)
-and [readiness audit](docs/release/google-play-readiness.md). Start with the short
-[owner checklist](docs/release/google-play-human-tasks.md) for account, policy and
-publication tasks. See the [latest audit](docs/reports/2026-10-12-public-beta-audit.md)
-and historical [execution report](docs/reports/google-play-preparation.md) for evidence.
+**Not cleared for upload.** Start with the [latest preflight](docs/reports/2026-12-23-play-preflight.md),
+[owner checklist](docs/release/google-play-human-tasks.md) and [technical gates](docs/release/google-play-readiness.md).
+The [prerelease plan](docs/plans/2026-11-03-play-beta-prerelease.md) proposes
+Internal testing first. Unrestricted native execution, continuous background
+hosting and same-UID provider keys are unresolved. Do not use personal credentials.
+
+Use a clean checkout for Play builds. Regeneration replaces local guest assets,
+JNI files and metadata; do not overwrite a runtime you need. Images from before
+[the bundled search-tool change](docs/build-runtime.md#bundled-search-tools)
+fail the strict checker.
 
 ```sh
-make bundle-release      # unsigned AAB, existing generated runtime required
-make verify-play-tools   # release tool regression fixtures
-make release-check       # build then audit the fresh unsigned AAB
+make verify-play-tools   # Python 3.11+ and Node 22.19+
+make runtime RUNTIME_ARCH=arm64  # explicit Docker build; replaces generated runtime
+make release-check       # build unsigned AAB, check native files, guest and notices
 make check-play-artifact # inspect an existing ARM64 beta AAB
 ```
 

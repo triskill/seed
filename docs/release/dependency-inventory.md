@@ -1,30 +1,30 @@
 # Release dependency and provenance inventory
 
-Reviewed 2026-10-07. **Not a complete SBOM, license determination or redistribution
-clearance.** Project licensing remains TBD. Findings concern the locally generated
+Guest metadata refreshed 2026-12-23. **Not a complete SBOM, license determination or redistribution
+clearance.** Original Seed code is GPL-3.0-only. Findings concern the locally generated
 ARM64 runtime and declared release dependencies; a different image needs a new
 inventory tied to its hashes.
 
 ## Retained actual guest package metadata
 
-`runtime-package-metadata.json` records **65 Alpine, 49 Python and 311 versioned
+`runtime-package-metadata.json` records **67 Alpine, 49 Python and 311 versioned
 npm metadata records**, retaining paths to disambiguate vendored/example manifests.
 These counts are metadata records, not necessarily unique independently distributed
 products. Missing or ambiguous license fields are unresolved, not permissive grants.
 The scan covers installed APK database, `*.dist-info/METADATA` and versioned
 `node_modules/**/package.json` entries; it excludes credential/user files.
 
-Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **133,990,913 bytes**,
-SHA-256 **e343c38b3a9f001d65930d7e7b3fa746cd57c09c53eb63286df7d960a67ff491**.
+Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **136,794,073 bytes**,
+SHA-256 **d2a6623054720c1150379368d564de131e21ce6b608b1dc51102267921bfc4ed**.
 The source is generated/ignored, not committed. Its APK counterpart is a raw TAR
 because AGP strips the source gzip wrapper. This hash does not identify future
 regenerated bundles or establish correspondence to a signed uploaded artifact.
 
-The builder uses Alpine 3.22.5, installs system packages without revision pins,
-resolves Python ranges afresh, and installs Pi 0.84.2 with transitive npm packages.
-A versioned Docker tag is not a retained digest. A downloaded minirootfs hash does
-not prove the Docker base used for the exported image. Preserve image digest,
-resolved input archives/integrity data and toolchain before claiming reproduction.
+The builder pins the Alpine 3.22.5 multi-platform index digest, fd 10.2.0-r0,
+ripgrep 14.1.1-r0 and Pi 0.84.2. See [runtime changes](../build-runtime.md#bundled-search-tools)
+for the replaced Pi module and upstream notices. Other system packages, Python
+ranges and transitive npm packages are not fully locked. Preserve resolved input
+archives/integrity data and toolchain before claiming reproduction.
 
 ## Reproducing the metadata inventory
 
@@ -44,7 +44,7 @@ Atomic pathname replacement leaves a coherent inventory of the original open
 snapshot (unlink-only link-count/ctime changes are permitted).
 The command hashes the actual compressed source bytes and streams the TAR without
 extraction. The retained source produces
-65 Alpine, 49 Python and 311 npm records with the size and SHA-256 above; its JSON
+67 Alpine, 49 Python and 311 npm records with the size and SHA-256 above; its JSON
 is reproducible byte-for-byte. Records sort by name, metadata path, then version.
 All versioned nested/vendor/example npm manifests are included; Python license
 headers prefer `License-Expression`, otherwise the first 512 characters of
@@ -135,7 +135,7 @@ The JSON contains actual declared fields. Significant items include:
 - Python 3.12.14, Node 22.23.2, npm 11.6.4 and their separately bundled dependencies
   require their own review. Vim uses Vim terms; sqlite uses blessing metadata.
 - Backend/webapp packages and Pi provider SDKs mostly declare permissive licenses,
-  but a missing metadata field is not a license grant. seed-app still says TBD.
+  but a missing metadata field is not a license grant. seed-app says GPL-3.0-only.
 - Setuptools vendors autocommand 2.2.2 with LGPLv3 metadata; vendored packages and
   native extensions cannot be omitted from review.
 - Pi modules at 0.84.2 include **pi-telemetry**; OpenTelemetry APIs are present in
@@ -147,7 +147,7 @@ The JSON contains actual declared fields. Significant items include:
 
 ## Required release work
 
-1. Owner chooses project license and distribution terms.
+1. Confirm rights and distribution terms for the actual combined payload.
 2. Retrieve exact native package source/recipes, patches, licenses and modifications;
    resolve talloc terms and component compatibility.
 3. Retain exact Alpine package revisions/APKBUILD/source archives and appropriate
@@ -158,5 +158,5 @@ The JSON contains actual declared fields. Significant items include:
 5. Tie the final inventory to the actual signed AAB and delivered APK variants.
 6. Owner/legal review approves obligations and process before publication.
 
-This branch neither selects a project license nor supplies a complete source offer.
+The in-app notices are partial; this branch does not supply a complete source offer.
 See `../release-license-audit.md` and `google-play-readiness.md` for open gates.

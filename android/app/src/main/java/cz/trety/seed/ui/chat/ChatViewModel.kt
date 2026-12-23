@@ -251,7 +251,30 @@ class ChatViewModel(
      * in-progress string.
      */
     fun onInputChange(newText: String) {
+        if (newText != _inputText.value) dismissDisclosure()
         _inputText.value = newText
+    }
+
+    // Per visit, not a persistent grant. Both keyboard and button use send().
+    private var allowedThisVisit = false
+    private val _showDisclosure = MutableStateFlow(false)
+    val showDisclosure = _showDisclosure.asStateFlow()
+
+    fun dismissDisclosure() {
+        _showDisclosure.value = false
+    }
+
+    fun leaveChat() {
+        dismissDisclosure()
+        allowedThisVisit = false
+    }
+
+    fun confirmSend() {
+        if (!_showDisclosure.value) return
+        dismissDisclosure()
+        if (_inputText.value.isBlank() || pendingId != null) return
+        allowedThisVisit = true
+        send()
     }
 
     /**
@@ -301,6 +324,10 @@ class ChatViewModel(
     fun send() {
         val text = _inputText.value.trim()
         if (text.isEmpty() || pendingId != null) return
+        if (!allowedThisVisit) {
+            _showDisclosure.value = true
+            return
+        }
         val id = if (unconfirmedText == text) unconfirmedId ?: UUID.randomUUID().toString()
             else UUID.randomUUID().toString()
         if (id == unconfirmedId) {

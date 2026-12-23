@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Read-only APK/AAB ZIP inventory and bounded native ELF inspection.
 
-This is preparation, not Google Play approval. No extraction or rootfs reads.
+This is preparation, not Google Play approval. --verify-payload also streams
+our packaged guest TAR and checks notices without extracting any files.
 """
 import argparse
+import hashlib
+import tarfile
 import json
 from pathlib import Path, PurePosixPath
 import stat
@@ -90,7 +93,7 @@ REQUIRED = ('libproot.so', 'libproot-loader.so', 'libtalloc.so', 'libandroid-shm
 ARCH = {'arm64-v8a': ('arm64', 183), 'x86_64': ('x86_64', 62)}
 LIMITATIONS = [
     'Local resource guardrails (2 GiB artifact, 32 MiB directory, 20000 entries, 128 native files, 256 MiB native reads) are not Play limits; ZIP64/multidisk archives are unsupported.',
-    'Path-only credential/debris scan: not a complete credential scan or provenance audit; rootfs contents are not read.',
+    'Path-only ZIP credential/debris scan: not a complete credential scan or provenance audit.',
     'No manifest identity/protobuf validation, signing validation, or Play approval determination.',
     'Raw ZIP sizes are not Play download/delivery sizes; AAB delivery requires bundletool/Play Console validation.',
     'AAB container asset compression is independent of delivered APK compression: BundleConfig.pb compression globs and delivered APK openFd assets must be verified using bundletool; this checker does not parse BundleConfig.pb.',
@@ -124,7 +127,81 @@ def inspect_elf(data, machine):
     return loads
 
 
-def inspect(path, abi):
+# Alpine v3.22 community, fd 10.2.0-r0 and ripgrep 14.1.1-r0. Pin the
+# actual ELF bytes, not just filenames or package-manager metadata.
+HELPER_HASHES = {
+    'arm64-v8a': {
+        'usr/bin/fd': 'f4ac5d2461c6d1c56bd8ab2e2144355ea8b1daea9b81f4776d010e386d3068b7',
+        'usr/bin/rg': 'a28c48d4c208658b44cd5573b9a8f9792cebd055a862ae14482c5327314d1af1',
+    },
+    'x86_64': {
+        'usr/bin/fd': '64abcc22a122ffd421121c10872cbfe6a7fac08d5408fb93e5769a71fe1de536',
+        'usr/bin/rg': '9ac30d3491fc59a82c555378be647459789776362002abf076489f00bf57ce0c',
+    },
+}
+REPO = Path(__file__).resolve().parents[1]
+PI = 'usr/local/lib/node_modules/@earendil-works/pi-coding-agent/'
+MANAGER = PI + 'dist/utils/tools-manager.js'
+GUEST_LINKS = {
+    'usr/bin/python3': 'python3.12',
+    'usr/local/bin/pi': '../lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',
+}
+GUEST_COMMANDS = {'usr/bin/node', 'usr/bin/python3.12', PI + 'dist/cli.js'}
+GUEST_FILES = {'home/seed/backend/seed_backend/service.py', 'home/seed/app/seed_app/app.py', PI + 'package.json'}
+NOTICES = ('LICENSE', 'third_party/termux-native/LICENSE.md', 'third_party/termux-native/Apache-2.0.txt',
+           'third_party/notices/fd-MIT.txt', 'third_party/notices/ripgrep-MIT.txt')
+
+
+def verify_guest(stream, abi):
+    expected = dict(HELPER_HASHES[abi])
+    expected[MANAGER] = hashlib.sha256((REPO / 'scripts/pi-tools-manager.mjs').read_bytes()).hexdigest()
+    required = set(expected) | set(GUEST_LINKS) | GUEST_COMMANDS | GUEST_FILES
+    seen = set()
+    with tarfile.open(fileobj=stream, mode='r|') as archive:
+        for count, entry in enumerate(archive, 1):
+            archive.members.clear()  # Avoid retaining the entire guest inventory on older Python.
+            if count > 200_000 or entry.size < 0 or '..' in entry.name.split('/') or entry.name.startswith('/'):
+                raise ValueError('invalid guest archive')
+            name = str(PurePosixPath(entry.name))
+            if name not in required:
+                continue
+            if name in seen:
+                raise ValueError('duplicate guest entry')
+            seen.add(name)
+            if name in GUEST_LINKS:
+                if not entry.issym() or entry.linkname != GUEST_LINKS[name]:
+                    raise ValueError('unexpected guest command link')
+                continue
+            if not entry.isfile() or not entry.size:
+                raise ValueError('invalid guest file')
+            if (name in GUEST_COMMANDS or name in HELPER_HASHES[abi]) and not entry.mode & stat.S_IXUSR:
+                raise ValueError('guest command not executable')
+            if name in expected:
+                if entry.size > 8 * 1024 ** 2:
+                    raise ValueError('oversized guest helper')
+                with archive.extractfile(entry) as source:
+                    if hashlib.sha256(source.read()).hexdigest() != expected[name]:
+                        raise ValueError('unexpected guest helper bytes')
+            elif name == PI + 'package.json':
+                with archive.extractfile(entry) as source:
+                    if entry.size > METADATA_LIMIT:
+                        raise ValueError('oversized Pi metadata')
+                    package = json.load(source)
+                if not isinstance(package, dict) or package.get('name') != '@earendil-works/pi-coding-agent' or package.get('version') != '0.84.2':
+                    raise ValueError('unexpected Pi version')
+        if seen != required:
+            raise ValueError('missing guest entry')
+        # tarfile tolerates EOF after a whole member. Docker exports must have
+        # both zero blocks followed only by optional zero padding. Read to CRC.
+        stream.seek(archive.offset)
+        if stream.read(1024) != bytes(1024):
+            raise ValueError('missing guest TAR terminator')
+        while padding := stream.read(1024 ** 2):
+            if padding.strip(b'\0'):
+                raise ValueError('unexpected trailing guest data')
+
+
+def inspect(path, abi, verify_payload=False):
     report = {'ok': False, 'artifact_bytes': None, 'format': None, 'expected_abi': abi,
               'abis': [], 'rootfs': None, 'runtime_metadata': None, 'native_libraries': [], 'errors': [], 'limitations': LIMITATIONS}
 
@@ -228,6 +305,19 @@ def inspect(path, abi):
                 if root.file_size <= 0 or root.is_dir() or (stat.S_IFMT(mode) and not stat.S_ISREG(mode)):
                     fail('rootfs_must_be_nonempty_regular_file', root_name)
                 check_asset_compression(root, bool(prefix))
+                if verify_payload:
+                    try:
+                        if root.file_size > 1024 ** 3:
+                            raise ValueError('guest size guardrail')
+                        with z.open(root) as guest:
+                            verify_guest(guest, abi)
+                    except (tarfile.TarError, ValueError, OverflowError, RecursionError):
+                        fail('invalid_guest_or_stale_pi_helpers_rebuild_runtime', root_name)
+            if verify_payload:
+                for relative in NOTICES:
+                    name = prefix + 'assets/notices/' + Path(relative).name
+                    if name not in by_name or bounded_read(z, by_name[name], METADATA_LIMIT) != (REPO / relative).read_bytes():
+                        fail('missing_or_changed_notice', name)
             metadata_name = prefix + 'assets/linux/seed_version.json'
             metadata = by_name.get(metadata_name)
             if metadata is None:
@@ -253,13 +343,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=' '.join(LIMITATIONS))
     parser.add_argument('path', type=Path)
     parser.add_argument('--expected-abi', choices=tuple(ARCH), required=True)
+    parser.add_argument('--verify-payload', action='store_true', help='require bundled Pi helpers and matching license assets')
     parser.add_argument('--json', action='store_true', help='emit structured measurements and findings')
     args = parser.parse_args()
-    report = inspect(args.path, args.expected_abi)
+    report = inspect(args.path, args.expected_abi, args.verify_payload)
+    report['payload_check_requested'] = args.verify_payload
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print('Native inventory check: ' + ('PASS' if report['ok'] else 'FAIL'))
+        label = 'Native inventory, Pi helpers and notices' if args.verify_payload else 'Native inventory only'
+        print(label + ': ' + ('PASS' if report['ok'] else 'FAIL'))
         print('Raw artifact bytes: ' + str(report['artifact_bytes']))
         for error in report['errors']:
             print(json.dumps(error))

@@ -1,12 +1,12 @@
 # Google Play beta readiness — not cleared for publication
 
-Review date: **2026-10-12**. Package: **cz.trety.seed**. Intended first artifact:
+Local preflight: **2026-12-23**. Package: **cz.trety.seed**. Intended first artifact:
 one direct-native **arm64-v8a** runtime. This is a preparation assessment, not
 Google approval, legal advice, or a declaration that the app meets every policy.
 
 Start with the [short owner checklist](google-play-human-tasks.md),
-[current policy evidence](2026-10-12-policy-review.md) and
-[latest local audit](../reports/2026-10-12-public-beta-audit.md).
+[earlier policy evidence](2026-10-12-policy-review.md) and
+[latest local audit](../reports/2026-12-23-play-preflight.md).
 A successful `make release-check` checks packaging, not these publication gates.
 
 ## Current release gates
@@ -14,13 +14,14 @@ A successful `make release-check` checks packaging, not these publication gates.
 | Gate | Finding / next action | Ownership |
 | --- | --- | --- |
 | Target SDK | API 36 with compatible pinned tooling builds and passes local checks. Android 15/16 functional acceptance remains outstanding. | Device acceptance outstanding |
-| Downloaded/executed code | Generated Python/JS may fall within the interpreter exception; unrestricted shell can fetch/execute native code. Bundled Pi also attempts native rg/fd downloads when tools are absent (both are absent in this rootfs). Model-only refresh is JSON, not that native-download path. Resolve eligibility without silently reversing the accepted agent-freedom decision. | Owner / policy review, then engineering |
+| Downloaded/executed code | Generated Python/JS may fall within the interpreter exception; unrestricted shell can fetch/execute native code. The rebuilt guest bundles `rg`/`fd` and removes Pi's missing-helper downloader. Old images are not fixed. Model-only refresh is JSON. Neither change resolves general native downloads. Resolve eligibility without silently reversing the accepted agent-freedom decision. | Owner / policy review, then engineering |
+| Provider credential protection | Active credentials remain in Pi’s plain JSON in the same Android UID as agents and generated code. Finish the trusted broker, companion execution, safe migration and Play delivery acceptance in [Phase 1a](../plans/2026-11-03-play-beta-prerelease.md). | Engineering / device acceptance |
 | AI-generated content | Central conversational generation likely falls within the AI policy. In-app reporting/flagging and harmful-content prevention need design/implementation; no coding-assistant exemption was established. | Product/policy decision and implementation |
 | Foreground service | `RuntimeService` declares `dataSync`; justify the actual use case and Console declaration. It has no `onTimeout` implementation. Targeting newer Android introduces duration/stop requirements; a persistent local runtime is not automatically data synchronization. | Engineering / owner declaration |
-| Native 16 KB support | Pinned Termux JNI and packaged native ELF pass scoped checks; a read-only scan found 156 ARM64 guest ELFs with 16 KiB-compatible PT_LOAD alignment and two non-ARM64 vendored modules ([guest audit](../reports/2026-10-12-guest-elf-audit.md)). True PRoot/guest/PTY behavior on 16 KB remains unverified. | Device/emulator acceptance |
+| Native 16 KB support | Pinned Termux JNI and packaged native ELF pass scoped checks; the refreshed ARM64 scan found 158 aligned guest ELFs plus two foreign clipboard modules. True PRoot/guest/PTY behavior on 16 KB remains unverified. | Device/emulator acceptance |
 | Bundle delivery | Build unsigned AAB, inspect inventory, and measure device-specific compressed delivery using bundletool/Play. Raw AAB/APK size is not download size. | Local tools; Console validation outstanding |
-| Licensing | Owner confirmed GPLv3-only (`GPL-3.0-only`); project LICENSE/README and Python package metadata record it. Notices and exact corresponding-source obligations remain unresolved; third-party terms stay separate. | Third-party/source delivery review |
-| Privacy / Data Safety | Automatic Android backup/transfer now disabled with explicit exclusions; OEM/device verification remains. Drafts still need developer identity, contacts, provider/catalog endpoints, data flows and retention. Publish the final policy and expose it inside the app; do not use placeholder URLs. | Owner plus implementation |
+| Licensing | Owner confirmed GPLv3-only (`GPL-3.0-only`); project LICENSE/README and Python package metadata record it. Selected licenses ship in Settings. Remaining notices and exact corresponding-source obligations are unresolved. | Third-party/source delivery review |
+| Privacy / Data Safety | Automatic Android backup/transfer now disabled with explicit exclusions; OEM/device verification remains. Settings disclosures, first-send agreement and capability warnings are not a complete policy. Drafts still need developer identity, contacts, provider terms, verified flows and retention. Publish the final policy and expose it inside the app; do not use placeholder URLs. | Owner plus implementation |
 | Signing / account / testing | Upload-key custody, Play App Signing, account verification and track access require owner participation. | Owner |
 | Release acceptance | Test the signed `cz.trety.seed` artifact, first install, provider flow, permissions, background service, generated app, update preservation and Restore. The old package's 52 debug tests are historical evidence, not new-package release acceptance. | Device acceptance |
 

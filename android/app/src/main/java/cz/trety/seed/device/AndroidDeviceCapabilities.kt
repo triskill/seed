@@ -19,6 +19,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -67,7 +70,7 @@ internal fun DeviceConsentDialog(host: AndroidDeviceCapabilities) {
         AlertDialog(
             onDismissRequest = { host.confirm(DeviceConsentDecision.DENY, token) },
             title = { Text(stringResource(R.string.device_confirmation_title)) },
-            text = { androidx.compose.foundation.layout.Column {
+            text = { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(when (deviceConsentGroup(method)) {
                     DeviceConsentGroup.CAMERA -> R.string.device_camera_confirmation
                     DeviceConsentGroup.LOCATION -> R.string.device_location_confirmation
