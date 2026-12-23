@@ -1,0 +1,13 @@
+{
+  "main.js": {
+    "before": "5b340ce4b2030da40421d8a7940337f0568a927b0c2c981156733b4e067b9486",
+    "after": "605d6fa3fb9916844a9ab93e38fefa66847cfafed57a3a643f5fb87fd75f2752"
+  },
+  "core/resource-loader.js": {
+    "before": "dfd66250341b8cfb1a9c90ffcd73434806fb14476c824d34d94b4bed40a90ee1",
+    "after": "75b3179f228a826c4c32228de630a3779b9352a547e72545d59c35b7ff6bc18f"
+  },
+  "core/package-manager.js": {
+    "after": "643d15e9dc277bea7a0daeadde94207b25143cf23556b2e30af4dbc3fcfb7974"
+  }
+}

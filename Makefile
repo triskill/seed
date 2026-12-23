@@ -136,7 +136,7 @@ check-play-artifact:  ## inspect Play APK/AAB for the beta ABI and release contr
 	@python3 scripts/check-play-artifact.py "$(PLAY_ARTIFACT)" --expected-abi "$(PLAY_ABI)" --verify-payload
 
 verify-play-tools:  ## run all Play release tool fixture tests (no device)
-	@node --test scripts/tests/pi-tools-manager.test.mjs
+	@node --test scripts/tests/pi-tools-manager.test.mjs scripts/tests/patch-pi-rpc.test.mjs
 	@python3 -m unittest discover -s scripts/tests -p 'test_play_*.py'
 	@python3 -m unittest discover -s scripts/tests -p 'test_runtime_inventory.py'
 	@python3 -m unittest discover -s scripts/tests -p 'test_release_check.py'

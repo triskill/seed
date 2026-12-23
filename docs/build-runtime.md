@@ -72,6 +72,28 @@ Sources: [fd MIT text](https://github.com/sharkdp/fd/blob/v10.2.0/LICENSE-MIT),
 The vendored MIT texts are under `third_party/notices/`. These are not a full
 inventory of Rust dependencies or matching-source delivery for the whole app.
 
+## Managed Pi package resolution
+
+`PiRunner` marks only its subprocess environment with `SEED_MANAGED_PI_RPC=1`.
+The bundled Pi CLI consumes the marker at entry and, for RPC mode only, passes a
+skip callback into the settings-package resolver during pre-trust discovery and
+normal reload. Missing npm/Git packages or mismatched npm versions do not prompt
+an implicit install. No settings rewrite or global `PI_OFFLINE` is needed. This
+is not an execution restriction: [explicit installs](pi-config.md), CLI extension
+sources and already installed code are separate paths.
+
+`scripts/patch-pi-rpc.mjs` verifies upstream and patched bytes against
+`scripts/pi-rpc-hashes.json`; review both call sites and the unchanged resolver
+on a Pi bump. The build runs `scripts/tests/pi-rpc-packages.test.mjs` against the
+real modules with networking disabled, synthetic homes and recording installers.
+The smaller `make verify-play-tools` suite checks patch and artifact fixtures.
+
+Older extracted guests can keep the unpatched Pi even when Android updates
+`pi_runner.py`. Confirm the active guest on disposable data before claiming the
+change on upgrade. Never force re-extraction: preserving Restore replaces runtime
+files outside its documented preservation boundary. No device upgrade has been
+verified by the offline image tests.
+
 ## Pi model catalog updates
 
 The image pins **Pi 0.84.2** and checks **Node >=22.19.0** before npm

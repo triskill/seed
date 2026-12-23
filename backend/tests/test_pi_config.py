@@ -76,6 +76,14 @@ def test_pi_cmd_for_role_picks_per_role_prompt_file():
     assert mm_prompt != wk_prompt
 
 
+@pytest.mark.parametrize('role', ['middleman', 'worker', 'control'])
+def test_managed_commands_use_rpc_without_temporary_cli_extension_sources(role):
+    # CLI sources bypass Pi's settings-package missing-source callback.
+    argv = pi_cmd_for_role(role)
+    assert argv[argv.index('--mode') + 1] == 'rpc'
+    assert not {'--extension', '-e'}.intersection(argv)
+
+
 def test_pi_cmd_restricts_middleman_tools_but_not_worker():
     """The intent agent gets pi's read-only allowlist; the worker does not."""
     middleman = pi_cmd_for_role("middleman")

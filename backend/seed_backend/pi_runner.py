@@ -180,12 +180,16 @@ class PiRunner:
     async def _spawn(self) -> None:
         """Launch one child without a Python-level ``os.fork`` call."""
         def _popen() -> subprocess.Popen[bytes]:
+            # Only managed RPC children opt in. The shared role environment is
+            # also used by the standalone model-catalog updater.
+            env = (os.environ if self.env is None else self.env).copy()
+            env['SEED_MANAGED_PI_RPC'] = '1'
             return subprocess.Popen(
                 self.cmd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                env=self.env,
+                env=env,
                 bufsize=0,
                 start_new_session=True,
                 close_fds=True,
