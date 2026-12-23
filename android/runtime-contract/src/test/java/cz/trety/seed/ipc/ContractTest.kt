@@ -18,6 +18,33 @@ class ContractTest {
         assertEquals(Status.OK, request().validate())
         assertEquals(Status.MALFORMED, RuntimeRequest(1, "session", 999).validate())
     }
+    @Test fun inferenceLimitsDoNotExpandEchoOrDefaultSessions() {
+        fun request(bytes: Long = 262144, timeout: Long = 180000, output: Long = 1048576) =
+            InferenceRequest(1, "s", "r", "g", "openrouter", "org/model", bytes, output, timeout)
+        assertEquals(Status.LIMIT_EXCEEDED, request().validate())
+        assertEquals(Status.OK, request().validateInference())
+        assertEquals(Status.MALFORMED, request(bytes = 0).validateInference())
+        assertEquals(Status.LIMIT_EXCEEDED, request(bytes = 262145).validateInference())
+        assertEquals(Status.LIMIT_EXCEEDED, request(output = 1048577).validateInference())
+        assertEquals(Status.LIMIT_EXCEEDED, request(timeout = 180001).validateInference())
+        assertEquals(Status.MALFORMED, request(timeout = -1).validateInference())
+        assertEquals(Status.LIMIT_EXCEEDED, request(timeout = 10001).validate())
+        assertEquals(Status.OK, request(bytes = 0, timeout = 10000).validate())
+        var now = 0L
+        val probe = SessionRegistry(clock = { now })
+        val inference = SessionRegistry.forInference { now }
+        val first = probe.open(10, { {} })!!
+        val second = inference.open(10, { {} })!!
+        now = 60000
+        assertFalse(probe.owns(10, first))
+        assertFalse(inference.owns(11, second))
+        assertTrue(inference.owns(10, second))
+        now = 179999
+        assertTrue(inference.owns(10, second))
+        now++
+        assertFalse(inference.owns(10, second))
+    }
+
     @Test fun sessionsRetireOnDeathTimeoutCloseAndNeverReconnect() {
         var now = 0L
         val sessions = SessionRegistry(clock = { now }, capacity = 1, ttlMillis = 100)

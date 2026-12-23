@@ -5,9 +5,8 @@ import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Each method invokes verify synchronously. These foundations never launch runtime/provider work. */
-private class Sessions : Closeable {
-    val registry = SessionRegistry(clock = { android.os.SystemClock.elapsedRealtime() })
+/** Verification always runs synchronously on the Binder thread. */
+private class Sessions(val registry: SessionRegistry = SessionRegistry(clock = { android.os.SystemClock.elapsedRealtime() })) : Closeable {
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ipc-session-expiry").apply { isDaemon = true } }
     init { timer.scheduleWithFixedDelay({ registry.reap() }, 1, 1, TimeUnit.SECONDS) }
     fun open(uid: Int, version: Int, owner: IBinder?): IpcResult {
@@ -52,23 +51,56 @@ class RuntimeControlEndpoint(private val verify: () -> Int) : IRuntimeControl.St
     override fun close() = sessions.close()
 }
 
-/** No grant default exists. Even authenticated well-formed requests are UNAVAILABLE until Task 4. */
-class ProviderInferenceEndpoint(private val verify: () -> Int) : IProviderInference.Stub(), Closeable {
+/** Native-only integration point. Neither handler nor liveness authority is parcelled. */
+interface InferenceHandler : Closeable {
+    fun submit(uid: Int, request: InferenceRequest): InferenceChannel
+    fun cancel(uid: Int, session: String, request: String)
+}
+
+class ProviderInferenceEndpoint private constructor(
+    private val verify: () -> Int,
+    private val sessions: Sessions,
+    private val handler: InferenceHandler?,
+) : IProviderInference.Stub(), Closeable {
+    /** Existing services never allocate pipes or dispatch inference. */
+    constructor(verify: () -> Int) : this(verify, Sessions(), null)
+
+    companion object {
+        fun withTransport(verify: () -> Int, create: (live: (Int, String) -> Boolean) -> InferenceHandler): ProviderInferenceEndpoint {
+            val registry = SessionRegistry.forInference { android.os.SystemClock.elapsedRealtime() }
+            // Avoid a registry -> broker lock edge. Owner death synchronously removes
+            // authority; the broker checks it on every IO boundary and watchdog tick.
+            val handler = create(registry::owns)
+            return ProviderInferenceEndpoint(verify, Sessions(registry), handler)
+        }
+    }
+
     override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean =
         StrictTransactions.provider(this, code, data, reply, flags) ?: super.onTransact(code, data, reply, flags)
-    private val sessions = Sessions()
     override fun openSession(version: Int, owner: IBinder?) = authenticated(verify) { sessions.open(it, version, owner) }
     override fun submit(request: InferenceRequest?): InferenceChannel {
         val uid = try { verify() } catch (_: SecurityException) { return InferenceChannel(Status.DENIED) }
-        val validation = request?.validate() ?: Status.MALFORMED
-        val status = if (validation != Status.OK) validation else sessions.check(uid, request!!.version, request.sessionId)
-        // No grant, allocation, or provider work until Task 4. Never accepts caller-created FDs.
-        return InferenceChannel(if (status == Status.OK) Status.UNAVAILABLE else status)
+        if (request == null) return InferenceChannel(Status.MALFORMED)
+        val validation = if (handler == null) request.validate() else request.validateInference()
+        if (validation != Status.OK) return InferenceChannel(validation)
+        val status = sessions.check(uid, request.version, request.sessionId)
+        if (status != Status.OK) return InferenceChannel(status)
+        return handler?.submit(uid, request) ?: InferenceChannel(Status.UNAVAILABLE)
     }
     override fun cancel(version: Int, sessionId: String?, requestId: String?) = authenticated(verify) { uid ->
         val status = sessions.check(uid, version, sessionId)
-        IpcResult(if (!Limits.id(requestId)) Status.MALFORMED else if (status == Status.OK) Status.UNAVAILABLE else status)
+        when {
+            !Limits.id(requestId) -> IpcResult(Status.MALFORMED)
+            status != Status.OK -> IpcResult(status)
+            handler == null -> IpcResult(Status.UNAVAILABLE)
+            else -> {
+                handler.cancel(uid, sessionId!!, requestId!!)
+                IpcResult(Status.OK) // Idempotent; never reveal which requests exist.
+            }
+        }
     }
     override fun closeSession(version: Int, sessionId: String?) = authenticated(verify) { sessions.close(it, version, sessionId) }
-    override fun close() = sessions.close()
+    override fun close() {
+        try { sessions.close() } finally { handler?.close() }
+    }
 }

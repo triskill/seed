@@ -47,7 +47,7 @@ class BoundedPipeTransport : Closeable {
         try {
             input = ParcelFileDescriptor.createPipe().also { allocated.addAll(it) }
             output = ParcelFileDescriptor.createPipe().also { allocated.addAll(it) }
-            nonblocking(input[0], O_RDONLY); nonblocking(output[1], O_WRONLY)
+            configurePrivatePipeEnd(input[0], O_RDONLY); configurePrivatePipeEnd(output[1], O_WRONLY)
             channel = InferenceChannel(Status.OK.ordinal, input[1], output[0], work::cancel)
         } catch (_: Exception) { allocated.forEach { runCatching { it.close() } }; return reject(Status.IO_ERROR) }
         active.add(work)
@@ -66,14 +66,6 @@ class BoundedPipeTransport : Closeable {
             return reject(Status.LIMIT_EXCEEDED)
         }
         return Transfer(channel, work::cancel)
-    }
-    @android.annotation.TargetApi(30)
-    private fun nonblocking(owned: ParcelFileDescriptor, access: Int) {
-        require(S_ISFIFO(Os.fstat(owned.fileDescriptor).st_mode))
-        val flags = Os.fcntlInt(owned.fileDescriptor, F_GETFL, 0)
-        require(flags and O_ACCMODE == access)
-        // This end is newly created here and is NEVER marshalled or exposed to a client.
-        Os.fcntlInt(owned.fileDescriptor, F_SETFL, flags or O_NONBLOCK)
     }
     private fun transferBytes(work: Work, input: FileDescriptor, output: FileDescriptor, inputLimit: Long, outputLimit: Long, timeout: Long): Status {
         val deadline = SystemClock.elapsedRealtime() + timeout

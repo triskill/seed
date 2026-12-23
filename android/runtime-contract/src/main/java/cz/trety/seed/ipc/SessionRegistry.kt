@@ -3,15 +3,24 @@ package cz.trety.seed.ipc
 import java.util.UUID
 
 /** No grants are stored or minted here. All authority ends with this instance/session. */
-class SessionRegistry(
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    private val capacity: Int = Limits.SESSIONS,
-    private val ttlMillis: Long = Limits.SESSION_MILLIS,
+class SessionRegistry private constructor(
+    private val clock: () -> Long,
+    private val capacity: Int,
+    private val ttlMillis: Long,
+    maxTtl: Long,
 ) {
+    constructor(clock: () -> Long = { System.nanoTime() / 1_000_000 }, capacity: Int = Limits.SESSIONS,
+        ttlMillis: Long = Limits.SESSION_MILLIS) : this(clock, capacity, ttlMillis, Limits.SESSION_MILLIS)
+
+    companion object {
+        internal fun forInference(clock: () -> Long) =
+            SessionRegistry(clock, Limits.SESSIONS, Limits.INFERENCE_MILLIS, Limits.INFERENCE_MILLIS)
+    }
+
     private class Entry(val uid: Int, val expires: Long, val retired: () -> Unit) { var unlink: () -> Unit = {} }
     private val entries = mutableMapOf<String, Entry>()
     private var stopped = false
-    init { require(capacity in 1..Limits.SESSIONS && ttlMillis in 1..Limits.SESSION_MILLIS) }
+    init { require(capacity in 1..Limits.SESSIONS && ttlMillis in 1..maxTtl) }
 
     /** link must register the supplied death recipient and return its unlink action. */
     @Synchronized fun open(uid: Int, link: ((() -> Unit) -> (() -> Unit)), retired: () -> Unit = {}): String? {

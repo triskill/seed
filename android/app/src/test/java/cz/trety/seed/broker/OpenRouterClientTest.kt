@@ -9,6 +9,10 @@ import org.junit.Test
 import java.util.concurrent.TimeUnit
 
 class OpenRouterClientTest {
+    // These loopback protocol fixtures have no grant store. ProviderBrokerTest exercises dispatch authority.
+    private fun OpenRouterClient.stream(body: String, cancellation: BrokerCancellation, emit: (String) -> Unit) =
+        stream(body, cancellation, { true }, emit)
+
     private val secret = "SYNTHETIC_NATIVE_BROKER_KEY"
     private val keys = object : TrustedCredentialUse {
         override fun use(providerId: String, block: (ByteArray) -> Unit): CredentialResult { block(secret.toByteArray()); return CredentialResult.OK }

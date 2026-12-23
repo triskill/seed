@@ -1,5 +1,6 @@
 package cz.trety.seed.broker
 
+import cz.trety.seed.ipc.Limits
 import com.squareup.moshi.JsonReader
 import com.squareup.moshi.JsonWriter
 import okio.Buffer
@@ -11,7 +12,7 @@ internal class BrokerFailure : RuntimeException("BROKER_FAILURE", null, false, f
 
 /** Strict UTF-8, duplicate-aware bounded JSON before constructing any provider request. */
 internal object BoundedJson {
-    fun parse(bytes: ByteArray, limit: Int = 262144): Any? {
+    fun parse(bytes: ByteArray, limit: Int = Limits.INFERENCE_INPUT_BYTES): Any? {
         if (bytes.size > limit) throw BrokerFailure()
         try {
             val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)

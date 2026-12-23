@@ -48,11 +48,13 @@ class InferenceRequest(
     val providerId: String, val modelId: String, val inputBytes: Long, val outputBytes: Long,
     val timeoutMillis: Long,
 ) : Parcelable {
-    fun validate(): Status = when {
+    fun validate(): Status = validate(0, Limits.INPUT_BYTES, Limits.WORK_MILLIS)
+    internal fun validateInference(): Status = validate(1, Limits.INFERENCE_INPUT_BYTES.toLong(), Limits.INFERENCE_MILLIS)
+    private fun validate(minInput: Long, maxInput: Long, maxMillis: Long): Status = when {
         version != Limits.VERSION -> Status.VERSION_MISMATCH
         listOf(sessionId, requestId, grantId, providerId).any { !Limits.id(it) } || !Limits.model(modelId) -> Status.MALFORMED
-        inputBytes < 0 || outputBytes < 1 || timeoutMillis < 1 -> Status.MALFORMED
-        inputBytes > Limits.INPUT_BYTES || outputBytes > Limits.OUTPUT_BYTES || timeoutMillis > Limits.WORK_MILLIS -> Status.LIMIT_EXCEEDED
+        inputBytes < minInput || outputBytes < 1 || timeoutMillis < 1 -> Status.MALFORMED
+        inputBytes > maxInput || outputBytes > Limits.OUTPUT_BYTES || timeoutMillis > maxMillis -> Status.LIMIT_EXCEEDED
         else -> Status.OK
     }
     override fun writeToParcel(out: Parcel, flags: Int) = frame(out) {

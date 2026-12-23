@@ -1,5 +1,6 @@
 package cz.trety.seed.broker
 
+import cz.trety.seed.ipc.Limits
 import cz.trety.seed.security.CredentialResult
 import cz.trety.seed.security.ProviderRegistry
 import cz.trety.seed.security.TrustedCredentialUse
@@ -13,10 +14,10 @@ import okio.BufferedSource
 import java.io.Closeable
 import java.util.concurrent.TimeUnit
 
-/** Separate from the legacy 10s IPC byte-copy limit; not yet composed with Android sessions. */
-internal data class BrokerConfig(val overallMillis: Long = 180000, val readMillis: Long = 30000,
+/** The per-call ceiling never extends a session or grant. */
+internal data class BrokerConfig(val overallMillis: Long = Limits.INFERENCE_MILLIS, val readMillis: Long = 30000,
     val connectMillis: Long = 10000, val writeMillis: Long = 10000) {
-    init { require(overallMillis in 1..180000 && readMillis in 1..30000 && connectMillis in 1..10000 && writeMillis in 1..10000) }
+    init { require(overallMillis in 1..Limits.INFERENCE_MILLIS && readMillis in 1..30000 && connectMillis in 1..10000 && writeMillis in 1..10000) }
 }
 
 /** One bounded socket cancellation slot. Late registration cancels immediately. */
@@ -42,7 +43,7 @@ internal class OpenRouterClient private constructor(private val keys: TrustedCre
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(config.connectMillis,TimeUnit.MILLISECONDS).readTimeout(config.readMillis,TimeUnit.MILLISECONDS)
         .writeTimeout(config.writeMillis,TimeUnit.MILLISECONDS).callTimeout(config.overallMillis,TimeUnit.MILLISECONDS).build()
-    fun stream(body: String, cancellation: BrokerCancellation, emit: (String) -> Unit) {
+    fun stream(body: String, cancellation: BrokerCancellation, authorized: () -> Boolean, emit: (String) -> Unit) {
         try {
             cancellation.check()
             // Vault lock is held ONLY here, not during call creation, execution or streaming.
@@ -55,6 +56,8 @@ internal class OpenRouterClient private constructor(private val keys: TrustedCre
             authorization = null
             val call = client.newCall(request)
             cancellation.register(call::cancel)
+            // Lookup can block. Recheck outside the vault lock, not just on a watchdog tick.
+            if (!authorized()) throw BrokerFailure()
             cancellation.check()
             call.execute().use { response ->
                 if (response.code != 200) throw BrokerFailure()

@@ -1,32 +1,23 @@
 package cz.trety.seed.broker
 
+import cz.trety.seed.ipc.InferenceStream
+import cz.trety.seed.ipc.Limits
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Trusted server-side IO only. Future adapter MUST allocate all pipes after Binder/session auth.
- * No caller FD/proc-fd/arbitrary worker OutputStream API. Implementations must bound reads/writes,
- * and cancel/close must be idempotent, nonblocking, and unblock all pending reads AND writes.
- * Host memory channels validate the kernel, NOT Android pipe/Binder behavior.
- */
-internal interface BrokerChannel : Closeable {
-    fun read(buffer: ByteArray): Int
-    /** Writes this bounded frame, or throws (possibly after a partial write); interruptible by cancel. */
-    fun write(bytes: ByteArray)
-    fun cancel()
-}
 internal class BrokerRequest(val session: String, val request: String, val grant: String,
     val provider: String, val model: String, val inputBytes: Int, val outputBytes: Int, val timeoutMillis: Long) {
     override fun toString() = "BROKER_REQUEST"
 }
 
-/** Additive host-tested kernel. No endpoint/service composes this yet. */
+/** Additive kernel. No production service activates it. */
 internal class ProviderBroker(private val grants: InferenceGrantStore,
     private val live: (Int,String)->Boolean, private val client: OpenRouterClient,
     private val config: BrokerConfig = BrokerConfig(), private val clock: () -> Long = { System.nanoTime()/1_000_000 }) : Closeable {
-    private class Work(val uid: Int, val request: BrokerRequest, val channel: BrokerChannel,
+    private class Work(val uid: Int, val request: BrokerRequest, val channel: InferenceStream,
         val lease: InferenceGrantStore.Lease, val deadline: Long, now: Long) {
         @Volatile var progress = now
         val cancel = BrokerCancellation()
@@ -42,22 +33,42 @@ internal class ProviderBroker(private val grants: InferenceGrantStore,
         snapshot.forEach { work -> if (!valid(work)) work.stop() }
     },10,10,TimeUnit.MILLISECONDS) }
     private fun session(uid: Int, session: String) = try { live(uid,session) } catch (_: Exception) { false }
-    private fun valid(work: Work) = !work.cancel.cancelled && clock() < work.deadline &&
-        clock() - work.progress < config.readMillis && work.lease.valid() && session(work.uid,work.request.session)
+    private fun valid(work: Work, now: Long = clock()) = !work.cancel.cancelled && now < work.deadline &&
+        now - work.progress < config.readMillis && work.lease.valid() && session(work.uid,work.request.session) &&
+        try { work.channel.connected() } catch (_: Exception) { false }
 
-    /** observedUid comes ONLY from authenticated native caller, never input JSON. Ownership of
-     * this private channel transfers on invocation (including rejection). No queued requests. */
-    @Synchronized fun submit(observedUid: Int, request: BrokerRequest, channel: BrokerChannel): Boolean {
-        fun reject(): Boolean { runCatching { channel.cancel() }; runCatching { channel.close() }; return false }
-        if (closed || request.inputBytes !in 1..262144 || request.outputBytes !in 1..1048576 ||
-            request.timeoutMillis !in 1..config.overallMillis || !session(observedUid,request.session)) return reject()
-        val lease = grants.reserve(observedUid,request.session,request.grant,request.request,request.provider,request.model) ?: return reject()
+    /** Only the verified Binder caller supplies observedUid. Allocate private, nonblocking
+     * pipes after reservation; the allocator must clean up partial construction on failure.
+     * Success returns a handle for marshalling only. IO and closure belong to the worker. */
+    @Synchronized fun <T : InferenceStream> open(observedUid: Int, request: BrokerRequest, allocate: () -> T): T? {
+        val start = clock()
+        if (closed || request.inputBytes !in 1..Limits.INFERENCE_INPUT_BYTES ||
+            request.outputBytes !in 1..Limits.OUTPUT_BYTES.toInt() || request.timeoutMillis !in 1..config.overallMillis ||
+            !session(observedUid,request.session)) return null
+        val lease = grants.reserve(observedUid,request.session,request.grant,request.request,request.provider,request.model)
+            ?: return null
+        val channel = try { allocate() } catch (_: Exception) {
+            lease.close()
+            return null
+        }
         val key = Triple(observedUid,request.session,request.request)
-        val work = Work(observedUid,request,channel,lease,clock()+request.timeoutMillis,clock())
+        val work = Work(observedUid,request,channel,lease,start + request.timeoutMillis,start)
+        fun reject(): T? {
+            work.stop()
+            try { channel.close() } catch (_: Exception) { } finally { lease.close() }
+            return null
+        }
+        if (closed || !valid(work)) return reject()
         active[key] = work
         try {
             workers.execute {
                 var output = 0
+                fun recordProgress() {
+                    // A late IO completion must not renew an already expired idle window.
+                    val now = clock()
+                    if (!valid(work, now)) throw BrokerFailure()
+                    work.progress = now
+                }
                 fun emit(event: String) {
                     if (!valid(work)) throw BrokerFailure()
                     val bytes = event.toByteArray(Charsets.UTF_8)
@@ -66,8 +77,7 @@ internal class ProviderBroker(private val grants: InferenceGrantStore,
                     output += bytes.size
                     try { channel.write(bytes) }
                     catch (_: Exception) { work.stop(); throw BrokerFailure() }
-                    if (!valid(work)) throw BrokerFailure()
-                    work.progress = clock()
+                    recordProgress()
                 }
                 try {
                     val input = java.io.ByteArrayOutputStream(); val buffer = ByteArray(4096)
@@ -76,11 +86,12 @@ internal class ProviderBroker(private val grants: InferenceGrantStore,
                         val n = channel.read(buffer)
                         if (n == -1) break
                         if (n !in 1..buffer.size || n > request.inputBytes-input.size()) throw BrokerFailure()
-                        input.write(buffer,0,n); work.progress = clock()
+                        recordProgress()
+                        input.write(buffer,0,n)
                     }
                     val body = InferenceSchema.parse(input.toByteArray(),request.model,lease.maxTokens)
                     if (!valid(work)) throw BrokerFailure()
-                    client.stream(body,work.cancel,::emit)
+                    client.stream(body, work.cancel, { valid(work) }, ::emit)
                 } catch (_: Exception) {
                     // Never exceed output cap, even to append a terminal failure.
                     runCatching { emit(if (work.cancel.cancelled) ProviderErrorSanitizer.CANCELLED else ProviderErrorSanitizer.REJECTED) }
@@ -91,9 +102,9 @@ internal class ProviderBroker(private val grants: InferenceGrantStore,
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             if (active[key] === work) active.remove(key)
-            lease.close(); return reject()
+            return reject()
         }
-        return true
+        return channel
     }
     @Synchronized fun cancel(observedUid: Int, session: String, request: String) { active[Triple(observedUid,session,request)]?.stop() }
     @Synchronized fun activeCount() = active.size
