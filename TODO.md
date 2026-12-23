@@ -43,9 +43,12 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [x] [Managed Pi startup and reload](docs/reports/2026-12-23-pi-rpc-package-resolution.md):
   fresh ARM64 guest skips missing configured packages without limiting explicit
   installs. Retained older Pi installations are not patched by the runner alone.
-- [ ] **Start here — Phase 1a:** resume [broker transport, Task 6](docs/plans/2026-10-21-provider-isolation-remaining.md#task-6-broker-authorization-and-openrouter-client).
-  Test caller identity, server-owned channels, cancellation/death and compatible
-  deadlines with synthetic data. Keep production endpoints unavailable.
+- [x] Phase 1a: [inactive broker transport](docs/reports/2026-12-23-broker-transport.md),
+  separate inference limits, host admission/cancellation tests and probe compilation.
+- [ ] **Next — Phase 1a:** compose a disposable cross-UID fixture with synthetic
+  grants and loopback upstream. With device approval, verify signer/UID checks,
+  real owner death, blocked pipes, failed replies and network cancellation. Keep
+  production endpoints unavailable. No personal-app instrumentation.
 - [ ] Execute the pinned-Pi broker adapter, then companion UID execution, safe
   migration and verified two-package delivery. No live credentials or trusted-UID
   fallback.

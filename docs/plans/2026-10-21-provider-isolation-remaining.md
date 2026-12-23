@@ -15,9 +15,10 @@
 Use [prerelease Phase 1a](2026-11-03-play-beta-prerelease.md#phase-1a--finish-provider-credential-isolation-without-limiting-agents)
 for the current release gates. The [broker checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
 addresses number precision and terminal SSE completion after the original Task 6
-review. Resume at Task 6's **server-owned transport**, caller identity, death,
-cancellation and deadline compatibility, not vault reimplementation. Keep the
-endpoint unavailable until verified. Coordinate companion lifetime with Phase 2.
+review. Task 6 now has an [inactive transport implementation](../reports/2026-12-23-broker-transport.md).
+Next: separate-UID synthetic transport acceptance and cancellation/timeout checks,
+not vault reimplementation. Keep the endpoint unavailable. Coordinate companion
+lifetime with Phase 2.
 Earlier device commands and approvals below are historical, not permission to
 use devices, personal credentials or paid inference now.
 
@@ -107,7 +108,7 @@ For every code task: write regression tests, observe meaningful red, implement m
 
 **Execution status: PARTIAL.** Host kernel implemented in `7295532`, write-failure framing bug fixed with test-first regressions in `07f936d`, and independent specification/security reviews approved this scope. Parent final verification: 320 Python, 430 app JVM (30 broker), 9 contract and 7 core tests; APK and synthetic probe instrumentation APK builds pass. No endpoint activation or personal-app operations occurred. See `docs/reports/2026-10-21-native-broker-kernel.md` for evidence, the initial transient Flask-reload test failure and remaining gates.
 
-**Next gate:** reconnect an approved physical device and implement/test the actual server-owned inference transport and authenticated Binder/death coupling using isolated synthetic fixtures, never personal-app instrumentation. Resolve the current IPC 10-second validation / 60-second session versus 180-second kernel cap, test SSE keepalive/open-body completion policy, and preserve or restrict large numeric schema values before activation. Production endpoint must remain unavailable until these gates and final composition pass.
+**Next gate:** [Transport plan](2026-12-23-broker-transport.md) implemented locally, pending real Binder/pipe acceptance. The opt-in inference path has a separate 180-second ceiling, not the 10-second copy/60-second default-session profile. Verify with a dedicated synthetic cross-UID harness on an approved device, never personal-app instrumentation. Check session renewal strategy, keepalive policy, network cancellation and owner death before activation. Task 7 requires a packaged local adapter; update the CLI-extension regression to permit only that reviewed fixed path when ready.
 
 **Files:** create `android/app/src/main/java/cz/trety/seed/broker/{InferenceGrantStore,OpenRouterClient,ProviderBroker,ProviderErrorSanitizer}.kt` and tests under `android/app/src/test/java/cz/trety/seed/broker/`; extend credential-core trusted access integration and the strict inference schema.
 

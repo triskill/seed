@@ -9,8 +9,9 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next:** Phase 1a [broker transport](2026-10-21-provider-isolation-remaining.md#task-6-broker-authorization-and-openrouter-client)
-and Phase 2 shutdown foundations can proceed independently of Play correspondence.
+**Next:** Phase 1a [transport device gates](../reports/2026-12-23-broker-transport.md)
+require an isolated synthetic cross-UID fixture and separate device approval.
+Phase 2 shutdown foundations can proceed independently of Play correspondence.
 Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
 is verified in a rebuilt guest, not on existing devices.
 No device, credential migration, signing or upload authorization is implied.
@@ -177,10 +178,12 @@ unavailable; no Settings/credential migration or protected runtime was activated
   host regressions; independent review and full local verification passed. Exact
   numeric values are preserved, first fully framed DONE is terminal without HTTP
   EOF, and existing timeout constants are unchanged. This does not activate IPC.
-- [ ] Finish actual server-owned inference transport, authenticated Binder caller/
-  signing identity and death/cancellation coupling. Resolve session/transport/
-  inference deadline mismatch and remaining schema/keepalive limitations before
-  activation. A continuous runtime does not imply unbounded individual requests.
+- [x] Add an inactive server-owned inference transport, opt-in authenticated Binder
+  dispatch and separate inference limits. No production service or grant is active.
+- [ ] Verify actual cross-UID caller/signing identity, owner death, failed replies,
+  deadline and network cancellation on isolated devices. Decide session reopening,
+  supported Android versions and remaining schema/keepalive limitations before
+  activation. Continuous hosting does not imply unbounded individual requests.
 - [ ] Execute the pinned-Pi broker adapter with streaming, tool calls, cancellation,
   usage/model selection and declared provider scope. Prior plan starts protected
   support with OpenRouter; do not silently remove other providers or claim their

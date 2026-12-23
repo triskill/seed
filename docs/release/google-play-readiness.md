@@ -7,7 +7,8 @@ Google approval, legal advice, or a declaration that the app meets every policy.
 Start with the [short owner checklist](google-play-human-tasks.md),
 [earlier policy evidence](2026-10-12-policy-review.md),
 [preflight audit](../reports/2026-12-23-play-preflight.md) and
-[latest ARM64 build](../reports/2026-12-23-pi-rpc-package-resolution.md).
+[latest ARM64 build](../reports/2026-12-23-pi-rpc-package-resolution.md). The measured
+artifacts predate the inactive broker transport; rebuild before acceptance.
 A successful `make release-check` checks packaging, not these publication gates.
 
 ## Current release gates
@@ -16,7 +17,7 @@ A successful `make release-check` checks packaging, not these publication gates.
 | --- | --- | --- |
 | Target SDK | API 36 with compatible pinned tooling builds and passes local checks. Android 15/16 functional acceptance remains outstanding. | Device acceptance outstanding |
 | Downloaded/executed code | Generated Python/JS may fall within the interpreter exception; unrestricted shell can fetch/execute native code. The rebuilt guest bundles `rg`/`fd` and skips missing settings packages during managed RPC. Old images are not fixed. Model-only refresh is JSON. General native downloads remain possible. Resolve eligibility without silently reversing the accepted agent-freedom decision. | Owner / policy review, then engineering |
-| Provider credential protection | Active credentials remain in Pi’s plain JSON in the same Android UID as agents and generated code. Finish the trusted broker, companion execution, safe migration and Play delivery acceptance in [Phase 1a](../plans/2026-11-03-play-beta-prerelease.md). | Engineering / device acceptance |
+| Provider credential protection | Active credentials remain in Pi’s plain JSON in the same Android UID as agents and generated code. The [broker transport](../reports/2026-12-23-broker-transport.md) is inactive. Finish device validation, companion execution, safe migration and Play delivery acceptance in [Phase 1a](../plans/2026-11-03-play-beta-prerelease.md). | Engineering / device acceptance |
 | AI-generated content | Central conversational generation likely falls within the AI policy. In-app reporting/flagging and harmful-content prevention need design/implementation; no coding-assistant exemption was established. | Product/policy decision and implementation |
 | Foreground service | `RuntimeService` uses time-limited `dataSync` without `onTimeout`. It cannot support indefinite hosting. Implement coordinated Stop/Start and assess `specialUse` with an accurate subtype, idle-hosting justification and Play review. | Engineering / owner declaration |
 | Native 16 KB support | Pinned Termux JNI and packaged native ELF pass scoped checks; the refreshed ARM64 scan found 158 aligned guest ELFs plus two foreign clipboard modules. True PRoot/guest/PTY behavior on 16 KB remains unverified. | Device/emulator acceptance |
