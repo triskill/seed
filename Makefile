@@ -384,8 +384,11 @@ verify-python-static:  ## run incremental Python lint and type checks
 	@.venv/bin/ruff check --target-version py311 --select E4,E7,E9,F821,F823 backend/seed_backend webapp/seed_app
 	@.venv/bin/mypy --follow-imports=skip --ignore-missing-imports backend/seed_backend/config.py backend/seed_backend/flask_manager.py backend/seed_backend/process_env.py webapp/seed_app/app.py
 
-verify-android:  ## run Android JVM unit tests and debug lint (no device)
-	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :runtime-contract:testDebugUnitTest :runtime-contract:lintDebug :credential-core:testDebugUnitTest :credential-core:lintDebug
+verify-android:  ## run JVM tests and debug lint; compile synthetic probe tests (no device)
+	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug \
+		:runtime-contract:testDebugUnitTest :runtime-contract:lintDebug \
+		:credential-core:testDebugUnitTest :credential-core:lintDebug \
+		:credential-probe:compileDebugAndroidTestKotlin :credential-probe:lintDebug
 
 .PHONY: clean
 clean:  ## clean android build outputs, python caches, logs

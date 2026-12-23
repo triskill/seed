@@ -48,9 +48,8 @@ jobs:
           node --test android/app/src/test/js/device-sdk.test.cjs
           bash scripts/tests/runtime-tools-test.sh
           bash scripts/tests/apk-inventory-test.sh
-      - name: JVM unit tests and debug lint
-        working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: JVM tests, debug lint and synthetic probe compilation
+        run: make verify-android
 
   secrets:
     name: Scan checked-out HEAD (not historical commits)

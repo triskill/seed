@@ -6,7 +6,10 @@ to `main`, do not trigger it. PR branch updates still trigger the PR check.
 
 Python tests/static checks, Android JVM/debug lint, and tracked-HEAD secret scanning
 remain intact. Run verification before merging a PR; optionally run `make verify`
-locally during development. This policy changes scheduling, not test results.
+locally during development. Both CI and `make verify` use `make verify-android`
+for the app, runtime-contract and credential-core JVM tests and debug lint, plus
+credential-probe debug lint and compilation of synthetic Android tests. This
+neither installs a package nor exercises Binder/pipe behavior on a device.
 
 To make successful checks mandatory for merge, configure GitHub branch protection
 or a ruleset for `main` requiring these jobs. That repository setting is not changed
