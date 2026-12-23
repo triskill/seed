@@ -34,10 +34,11 @@ not authorized to send. Disconnecting Seed does not erase provider-held data.
 
 Model catalog refresh also contacts Pi's `https://pi.dev/api/models/providers/`
 endpoint. The rebuilt guest bundles its search tools rather than downloading
-them when missing. If saved Pi settings reference missing packages, Pi may
-contact npm registries or Git hosts to install them at startup. Commands such
-as package installs and updates can also contact third parties. Verify actual
-network traffic for the final build.
+them when missing. Seed-managed agents in the rebuilt guest skip missing packages
+listed in saved Pi settings. Older installations and Pi started from the terminal
+may contact npm registries or Git hosts to install those packages. Extensions,
+commands and updates may also contact third parties. Verify actual traffic on
+fresh and upgraded installations for the final build.
 
 No developer-operated cloud backend is part of the currently documented runtime
 architecture. This is not a guarantee that all data stays on the device: providers,

@@ -9,10 +9,10 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next:** [Pi RPC package resolution](2026-12-23-pi-rpc-package-resolution.md)
-addresses the new [Acode investigation finding](../reports/2026-12-23-acode-linux.md).
-Proceed with Phase 1a transport and Phase 2 shutdown foundations independently of
-Play correspondence. Agree on companion process ownership before wiring Stop.
+**Next:** Phase 1a [broker transport](2026-10-21-provider-isolation-remaining.md#task-6-broker-authorization-and-openrouter-client)
+and Phase 2 shutdown foundations can proceed independently of Play correspondence.
+Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
+is verified in a rebuilt guest, not on existing devices.
 No device, credential migration, signing or upload authorization is implied.
 
 ## Goal and baseline
@@ -137,8 +137,11 @@ release decision and provenance documents; exact edits follow the chosen design.
   and rebuild/inspect the isolated ARM64 guest and unsigned artifacts (`a3e9a74`).
 - [x] Compare Acode's bundled store bootstrap and post-install `apk` setup. Reproduce
   Pi's separate missing-package resolver calls with synthetic npm/Git settings.
-- [ ] Follow the [RPC plan](2026-12-23-pi-rpc-package-resolution.md) for missing
-  configured packages on startup/reload, including retained settings after Restore.
+- [x] Implement the [RPC plan](2026-12-23-pi-rpc-package-resolution.md) for missing
+  configured packages during startup/reload. Test synthetic retained settings,
+  explicit install controls and actual rebuilt modules in unsigned artifacts.
+- [ ] Verify which Pi files are active on device after upgrade and preserving
+  Restore. The Android runner patch alone cannot update an older guest CLI.
 - [ ] Document the final distribution design. Ask about manual and AI-driven native
   installs, automatic reinstalls, backend changes and idle hosting separately.
   Another app's listing and support guidance are not final approval.

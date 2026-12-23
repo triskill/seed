@@ -35,13 +35,14 @@ storage is not a guarantee of encryption or isolation from agent execution.
 The [prerelease plan](docs/plans/2026-11-03-play-beta-prerelease.md) proposes
 Internal testing first. Unrestricted native execution, continuous background
 hosting and same-UID provider keys are unresolved. Do not use personal credentials.
-See the [Acode comparison](docs/reports/2026-12-23-acode-linux.md) and
-[next implementation plan](docs/plans/2026-12-23-pi-rpc-package-resolution.md)
-for the separate Pi startup package-install path.
+The [rebuilt guest](docs/reports/2026-12-23-pi-rpc-package-resolution.md) skips
+implicit settings-package installs during managed Pi startup and reload. This
+preserves explicit shell installs; the [Acode comparison](docs/reports/2026-12-23-acode-linux.md)
+is not a policy exemption. See [TODO](TODO.md) for the next implementation steps.
 
 Use a clean checkout for Play builds. Regeneration replaces local guest assets,
 JNI files and metadata; do not overwrite a runtime you need. Images from before
-[the bundled search-tool change](docs/build-runtime.md#bundled-search-tools)
+[the managed Pi change](docs/build-runtime.md#managed-pi-package-resolution)
 fail the strict checker.
 
 ```sh

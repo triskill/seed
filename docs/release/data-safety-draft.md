@@ -46,10 +46,10 @@ by itself prove that Seed transmits every location fix off-device.
   storage from cloud/device transfer. OEM behavior and prior backups still need
   verification; do not promise automatic data recovery.
 - Model catalog refresh contacts `pi.dev`. The rebuilt image removes Pi’s automatic
-  native search-helper downloads, not arbitrary package commands. Pi can also
-  attempt npm/Git installs on startup when retained settings reference missing
-  packages. [Resolver evidence](../reports/2026-12-23-acode-linux.md) is not a
-  traffic trace. Check fresh and upgraded installs separately from AI requests.
+  native search-helper downloads and [skips missing configured packages](../reports/2026-12-23-pi-rpc-package-resolution.md)
+  in managed RPC. Unmanaged commands, extensions and retained old Pi installations
+  can still contact npm/Git hosts. Verify fresh, updated and restored guest traffic
+  separately from AI requests; offline resolver tests are not a traffic trace.
 - Chat asks for agreement before sending the first draft each visit. Settings warns
   before key entry. Device consent notes the requesting page can transmit results.
   These controls do not cover all possible transfers by the guest.

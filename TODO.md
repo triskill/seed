@@ -40,12 +40,15 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 
 ### Next engineering work
 
-- [ ] **Start here:** [Pi RPC package resolution](docs/plans/2026-12-23-pi-rpc-package-resolution.md).
-  Test missing configured npm/Git packages on fresh and retained settings; avoid
-  implicit installs during managed startup/reload without limiting terminal use.
-- [ ] Phase 1a: finish authenticated broker transport and pinned-Pi adapter, then
-  companion UID execution, safe migration and verified two-package delivery. No
-  live credentials or trusted-UID fallback.
+- [x] [Managed Pi startup and reload](docs/reports/2026-12-23-pi-rpc-package-resolution.md):
+  fresh ARM64 guest skips missing configured packages without limiting explicit
+  installs. Retained older Pi installations are not patched by the runner alone.
+- [ ] **Start here — Phase 1a:** resume [broker transport, Task 6](docs/plans/2026-10-21-provider-isolation-remaining.md#task-6-broker-authorization-and-openrouter-client).
+  Test caller identity, server-owned channels, cancellation/death and compatible
+  deadlines with synthetic data. Keep production endpoints unavailable.
+- [ ] Execute the pinned-Pi broker adapter, then companion UID execution, safe
+  migration and verified two-package delivery. No live credentials or trusted-UID
+  fallback.
 - [ ] Phase 2: coordinate notification/binder/timeout Stop with Restore, PTY and
   backend ownership; prove exit and explicit Start. Preserve continuous hosting
   when the UI backgrounds. `dataSync` is time-limited, `specialUse` unapproved.
@@ -60,7 +63,8 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [ ] Approve provider scope, reporting operations, privacy/contact details and
   account setup. Authorize signing, testing and upload separately.
 - [ ] Phases 6–7: remeasure the final candidate and complete [signed ARM64 acceptance](docs/release/google-play-device-acceptance.md)
-  on Android 15/16 with 4 KB and 16 KB pages, including upgrade and Restore.
+  on Android 15/16 with 4 KB and 16 KB pages, including the active Pi version and
+  patch hashes after upgrade and preserving Restore with synthetic settings.
 
 ## Android namespace identity
 

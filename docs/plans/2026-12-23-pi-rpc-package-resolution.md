@@ -10,8 +10,8 @@
 
 ---
 
-**Status: planned, not implemented.** [Phase 1](2026-11-03-play-beta-prerelease.md)
-follow-up to the [resolver experiment](../reports/2026-12-23-acode-linux.md).
+**Status: implemented locally; device acceptance open.** See the [verification report](../reports/2026-12-23-pi-rpc-package-resolution.md).
+This [Phase 1](2026-11-03-play-beta-prerelease.md) change follows the [resolver experiment](../reports/2026-12-23-acode-linux.md).
 The `fd`/`rg` fix in `a3e9a74` is separate. This removes an implicit action,
 not the ability to install packages. It is not a security or Play policy boundary.
 
@@ -22,14 +22,14 @@ Pi, set `PI_OFFLINE` globally, rewrite saved settings, or weaken project trust.
 
 ### 1. Reproduce the behavior against the actual pinned Pi distribution
 
-- [ ] Create `scripts/tests/pi-rpc-packages.test.mjs` using Node's test runner.
+- [x] Create `scripts/tests/pi-rpc-packages.test.mjs` using Node's test runner.
   Point `PI_TEST_DIST` at a disposable copy of Pi's `dist/` with its dependencies
   from the preflight guest. Never import a developer's personal Pi configuration.
-- [ ] Mock `installParsedSource`, any temporary Git refresh and network/process
-  operations before resolving sources. Record only operation kind and scope.
+- [x] Mock `installParsedSource`, temporary Git refresh, legacy npm search and
+  provider setup; disable network access in the build test. Record only operation kind and scope.
   Exercise ordinary reload and the pre-trust extension pass. Use the real resolver,
   not a stub that assumes what `resolve()` does.
-- [ ] Run `node --test scripts/tests/pi-rpc-packages.test.mjs` with `PI_TEST_DIST`
+- [x] Run `node --test scripts/tests/pi-rpc-packages.test.mjs` with `PI_TEST_DIST`
   set. Expect **red** for managed missing packages (the original resolver attempts
   npm and Git installs), not missing imports. Keep these cases through the fix:
 
@@ -44,15 +44,16 @@ Pi, set `PI_OFFLINE` globally, rewrite saved settings, or weaken project trust.
 
 ### 2. Scope the change to Seed-managed startup and reload
 
-- [ ] In `backend/tests/test_pi_runner.py` and `backend/tests/test_model_catalog.py`,
+- [x] In `backend/tests/test_pi_runner.py` and `backend/tests/test_model_catalog.py`,
   capture child environments. Assert a dedicated `SEED_MANAGED_PI_RPC=1` marker on
   middleman, worker and control RPC launches including replacement, but not on
-  the parent, model-only update, Flask or interactive terminal. Confirm red with
+  the parent or model-only update. Flask and the terminal do not use this runner.
+  Confirm red with
   `.venv/bin/python -m pytest -q backend/tests/test_pi_runner.py backend/tests/test_model_catalog.py`.
-- [ ] In `backend/seed_backend/pi_runner.py` pass a **copy** of the RPC launch
+- [x] In `backend/seed_backend/pi_runner.py` pass a **copy** of the RPC launch
   environment to `Popen`. Do not add the marker to the shared `pi_env_for_role`
   because `model_catalog.py` uses it too. Preserve existing inheritance semantics.
-- [ ] Add `scripts/patch-pi-rpc.mjs` to apply checked, single-purpose edits in
+- [x] Add `scripts/patch-pi-rpc.mjs` to apply checked, single-purpose edits in
   `scripts/build-runtime.sh` immediately after pinned Pi installation. Verify the
   original files below before writing; reject unexpected match counts, remove
   stale maps and assert reviewed output hashes. Do not edit installed host Pi.
@@ -63,7 +64,7 @@ Pi, set `PI_OFFLINE` globally, rewrite saved settings, or weaken project trust.
 | `core/resource-loader.js` | `dfd66250341b8cfb1a9c90ffcd73434806fb14476c824d34d94b4bed40a90ee1` |
 | `core/package-manager.js` (inspect, leave unchanged) | `643d15e9dc277bea7a0daeadde94207b25143cf23556b2e30af4dbc3fcfb7974` |
 
-- [ ] Consume and delete the marker before starting child tools. In `main.js`
+- [x] Consume and delete the marker before starting child tools. In `main.js`
   select the callback only when marked **and** `appMode === 'rpc'`. Pass it via
   `resourceLoaderOptions` to `DefaultResourceLoader` and use it in **both**
   `this.packageManager.resolve(...)` calls in `core/resource-loader.js`.
@@ -71,30 +72,30 @@ Pi, set `PI_OFFLINE` globally, rewrite saved settings, or weaken project trust.
   ordinary CLI behavior and explicit `resolveExtensionSources` unchanged. Seed
   currently passes no remote CLI extension arguments; add a regression for that
   assumption in `backend/tests/test_pi_config.py`.
-- [ ] Document skipped packages and explicit recovery in `docs/pi-config.md`.
+- [x] Document skipped packages and explicit recovery in `docs/pi-config.md`.
   Don't echo sources, URLs, credentials or arbitrary text to the RPC stream:
   `PiRunner` merges stderr into stdout. Treat any future required broker adapter
   as a bundled dependency: if it is absent, fail protected startup closed.
-- [ ] Run the Node suite against the patched copy and the focused Python tests
+- [x] Run the Node suite against the patched copy and the focused Python tests
   including `backend/tests/test_pi_config.py`. Expect green with zero managed
   installer calls. Verify unmanaged controls still reach the fake installers.
   Commit the behavior, patch and tests together.
 
 ### 3. Prove packaging and upgrade behavior
 
-- [ ] In `scripts/tests/test_play_payload.py` add red APK and AAB fixtures for
+- [x] In `scripts/tests/test_play_payload.py` add red APK and AAB fixtures for
   missing, stale, altered and duplicate patched modules, and a passing fixture.
   Pin the reviewed outputs in `scripts/check-play-artifact.py`'s `verify_guest`
   alongside the existing helper checks. Reject upstream drift, not just missing
   filenames. Test the patcher offline with small synthetic inputs in `make
   verify-play-tools`; run the real-module tests in the isolated runtime build
   with dependencies present. Do not silently skip the real-module gate.
-- [ ] Run `make verify verify-play-tools` and `bash scripts/tests/runtime-tools-test.sh`.
+- [x] Run `make verify verify-play-tools` and `bash scripts/tests/runtime-tools-test.sh`.
   After approval for isolated regeneration, run `make runtime RUNTIME_ARCH=arm64`,
   `make release-check`, `(cd android && ./gradlew :app:assembleRelease)` and
   `make check-play-artifact PLAY_ARTIFACT=android/app/build/outputs/apk/release/app-release-unsigned.apk`.
   Require both new artifacts to pass and the old unpatched payload to fail.
-- [ ] Record build ID, input/output hashes, test counts and limitations in a new
+- [x] Record build ID, input/output hashes, test counts and limitations in a new
   `docs/reports/` entry. Refresh inventories, privacy drafts, readiness, the
   [phase plan](2026-11-03-play-beta-prerelease.md) and [TODO](../../TODO.md).
   Commit the release checks and evidence; exclude generated assets and metadata.

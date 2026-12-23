@@ -142,6 +142,10 @@ HELPER_HASHES = {
 REPO = Path(__file__).resolve().parents[1]
 PI = 'usr/local/lib/node_modules/@earendil-works/pi-coding-agent/'
 MANAGER = PI + 'dist/utils/tools-manager.js'
+RPC_PINS = json.loads((REPO / 'scripts/pi-rpc-hashes.json').read_text(encoding='utf-8'))
+RPC_HASHES = {PI + 'dist/' + name: RPC_PINS[name]['after'] for name in (
+    'main.js', 'core/resource-loader.js', 'core/package-manager.js')}
+RUNNER = REPO / 'backend/seed_backend/pi_runner.py'
 GUEST_LINKS = {
     'usr/bin/python3': 'python3.12',
     'usr/local/bin/pi': '../lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',
@@ -153,7 +157,8 @@ NOTICES = ('LICENSE', 'third_party/termux-native/LICENSE.md', 'third_party/termu
 
 
 def verify_guest(stream, abi):
-    expected = dict(HELPER_HASHES[abi])
+    expected = {**HELPER_HASHES[abi], **RPC_HASHES}
+    expected['home/seed/backend/seed_backend/pi_runner.py'] = hashlib.sha256(RUNNER.read_bytes()).hexdigest()
     expected[MANAGER] = hashlib.sha256((REPO / 'scripts/pi-tools-manager.mjs').read_bytes()).hexdigest()
     required = set(expected) | set(GUEST_LINKS) | GUEST_COMMANDS | GUEST_FILES
     seen = set()
@@ -312,8 +317,12 @@ def inspect(path, abi, verify_payload=False):
                         with z.open(root) as guest:
                             verify_guest(guest, abi)
                     except (tarfile.TarError, ValueError, OverflowError, RecursionError):
-                        fail('invalid_guest_or_stale_pi_helpers_rebuild_runtime', root_name)
+                        fail('invalid_guest_or_stale_pi_payload_rebuild_runtime', root_name)
             if verify_payload:
+                # BackendPatchInstaller replaces the guest runner at startup.
+                name = prefix + 'assets/backend-patches/pi_runner.py'
+                if name not in by_name or bounded_read(z, by_name[name], METADATA_LIMIT) != RUNNER.read_bytes():
+                    fail('missing_or_changed_pi_runner_patch', name)
                 for relative in NOTICES:
                     name = prefix + 'assets/notices/' + Path(relative).name
                     if name not in by_name or bounded_read(z, by_name[name], METADATA_LIMIT) != (REPO / relative).read_bytes():
@@ -343,7 +352,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=' '.join(LIMITATIONS))
     parser.add_argument('path', type=Path)
     parser.add_argument('--expected-abi', choices=tuple(ARCH), required=True)
-    parser.add_argument('--verify-payload', action='store_true', help='require bundled Pi helpers and matching license assets')
+    parser.add_argument('--verify-payload', action='store_true', help='require bundled Pi helpers, RPC patch, runner and matching license assets')
     parser.add_argument('--json', action='store_true', help='emit structured measurements and findings')
     args = parser.parse_args()
     report = inspect(args.path, args.expected_abi, args.verify_payload)
@@ -351,7 +360,7 @@ def main():
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        label = 'Native inventory, Pi helpers and notices' if args.verify_payload else 'Native inventory only'
+        label = 'Native inventory, Pi helpers, RPC payload and notices' if args.verify_payload else 'Native inventory only'
         print(label + ': ' + ('PASS' if report['ok'] else 'FAIL'))
         print('Raw artifact bytes: ' + str(report['artifact_bytes']))
         for error in report['errors']:

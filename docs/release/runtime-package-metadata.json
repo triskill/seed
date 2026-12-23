@@ -1,8 +1,8 @@
 {
   "scope": "Installed package metadata only; not a complete SBOM or license clearance. Vendored files/binaries and exact license texts require additional review. Includes manifests in examples where versioned.",
   "source": "android/app/src/main/assets/linux/rootfs.tar.gz",
-  "source_sha256": "d2a6623054720c1150379368d564de131e21ce6b608b1dc51102267921bfc4ed",
-  "source_size_bytes": 136794073,
+  "source_sha256": "6c13fda8b3efcd644b8321df0175e11292bb6c82f2e133658a2cc816d10c8fe0",
+  "source_size_bytes": 136758733,
   "alpine": [
     {
       "name": "ada-libs",

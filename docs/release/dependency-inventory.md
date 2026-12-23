@@ -14,15 +14,18 @@ products. Missing or ambiguous license fields are unresolved, not permissive gra
 The scan covers installed APK database, `*.dist-info/METADATA` and versioned
 `node_modules/**/package.json` entries; it excludes credential/user files.
 
-Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **136,794,073 bytes**,
-SHA-256 **d2a6623054720c1150379368d564de131e21ce6b608b1dc51102267921bfc4ed**.
+Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **136,758,733 bytes**,
+SHA-256 **6c13fda8b3efcd644b8321df0175e11292bb6c82f2e133658a2cc816d10c8fe0**.
 The source is generated/ignored, not committed. Its APK counterpart is a raw TAR
 because AGP strips the source gzip wrapper. This hash does not identify future
 regenerated bundles or establish correspondence to a signed uploaded artifact.
 
 The builder pins the Alpine 3.22.5 multi-platform index digest, fd 10.2.0-r0,
 ripgrep 14.1.1-r0 and Pi 0.84.2. See [runtime changes](../build-runtime.md#bundled-search-tools)
-for the replaced Pi module and upstream notices. Other system packages, Python
+for the helper replacement and upstream notices. The [managed RPC patch](../build-runtime.md#managed-pi-package-resolution)
+modifies Pi's `main.js` and `core/resource-loader.js` without changing the npm
+version. Retain `scripts/patch-pi-rpc.mjs`, `scripts/pi-rpc-hashes.json` and the
+upstream distribution for source delivery. Other system packages, Python
 ranges and transitive npm packages are not fully locked. Preserve resolved input
 archives/integrity data and toolchain before claiming reproduction.
 

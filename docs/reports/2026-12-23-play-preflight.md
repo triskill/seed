@@ -9,6 +9,10 @@ agents, continuous background use where permitted, protected credentials, GPLv3
 only and Internal testing first. No Console, phone, keys, paid inference, live
 report service, hosted policy or rollout was used to perform this check.
 
+**Later build:** The [managed Pi RPC follow-up](2026-12-23-pi-rpc-package-resolution.md)
+supersedes the artifact measurements for the initial build below. The original
+measurements remain in `a3e9a74:docs/release/artifact-measurements.json`. Neither build establishes Play eligibility.
+
 ## Decision before more Play investment
 
 **Can Google Play accept the actual execution model?** Send Play support this

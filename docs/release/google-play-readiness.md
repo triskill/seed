@@ -5,8 +5,9 @@ one direct-native **arm64-v8a** runtime. This is a preparation assessment, not
 Google approval, legal advice, or a declaration that the app meets every policy.
 
 Start with the [short owner checklist](google-play-human-tasks.md),
-[earlier policy evidence](2026-10-12-policy-review.md) and
-[latest local audit](../reports/2026-12-23-play-preflight.md).
+[earlier policy evidence](2026-10-12-policy-review.md),
+[preflight audit](../reports/2026-12-23-play-preflight.md) and
+[latest ARM64 build](../reports/2026-12-23-pi-rpc-package-resolution.md).
 A successful `make release-check` checks packaging, not these publication gates.
 
 ## Current release gates
@@ -14,12 +15,12 @@ A successful `make release-check` checks packaging, not these publication gates.
 | Gate | Finding / next action | Ownership |
 | --- | --- | --- |
 | Target SDK | API 36 with compatible pinned tooling builds and passes local checks. Android 15/16 functional acceptance remains outstanding. | Device acceptance outstanding |
-| Downloaded/executed code | Generated Python/JS may fall within the interpreter exception; unrestricted shell can fetch/execute native code. The rebuilt guest bundles `rg`/`fd` and removes Pi's missing-helper downloader. Old images are not fixed. Model-only refresh is JSON. Neither change resolves general native downloads. Resolve eligibility without silently reversing the accepted agent-freedom decision. | Owner / policy review, then engineering |
+| Downloaded/executed code | Generated Python/JS may fall within the interpreter exception; unrestricted shell can fetch/execute native code. The rebuilt guest bundles `rg`/`fd` and skips missing settings packages during managed RPC. Old images are not fixed. Model-only refresh is JSON. General native downloads remain possible. Resolve eligibility without silently reversing the accepted agent-freedom decision. | Owner / policy review, then engineering |
 | Provider credential protection | Active credentials remain in Pi’s plain JSON in the same Android UID as agents and generated code. Finish the trusted broker, companion execution, safe migration and Play delivery acceptance in [Phase 1a](../plans/2026-11-03-play-beta-prerelease.md). | Engineering / device acceptance |
 | AI-generated content | Central conversational generation likely falls within the AI policy. In-app reporting/flagging and harmful-content prevention need design/implementation; no coding-assistant exemption was established. | Product/policy decision and implementation |
 | Foreground service | `RuntimeService` uses time-limited `dataSync` without `onTimeout`. It cannot support indefinite hosting. Implement coordinated Stop/Start and assess `specialUse` with an accurate subtype, idle-hosting justification and Play review. | Engineering / owner declaration |
 | Native 16 KB support | Pinned Termux JNI and packaged native ELF pass scoped checks; the refreshed ARM64 scan found 158 aligned guest ELFs plus two foreign clipboard modules. True PRoot/guest/PTY behavior on 16 KB remains unverified. | Device/emulator acceptance |
-| Bundle delivery | Unsigned preflight AAB validated; bundletool estimated 150,233,873 bytes for one synthetic ARM64/API 36 device. Repeat on the final candidate and verify Play delivery, including the proposed companion. | Engineering / Console acceptance |
+| Bundle delivery | Unsigned preflight AAB validated; bundletool estimated 150,202,758 bytes for one synthetic ARM64/API 36 device. Repeat on the final candidate and verify Play delivery, including the proposed companion. | Engineering / Console acceptance |
 | Licensing | Owner confirmed GPLv3-only (`GPL-3.0-only`); project LICENSE/README and Python package metadata record it. Selected licenses ship in Settings. Remaining notices and exact corresponding-source obligations are unresolved. | Third-party/source delivery review |
 | Privacy / Data Safety | Automatic Android backup/transfer now disabled with explicit exclusions; OEM/device verification remains. Settings disclosures, first-send agreement and capability warnings are not a complete policy. Drafts still need developer identity, contacts, provider terms, verified flows and retention. Publish the final policy and expose it inside the app; do not use placeholder URLs. | Owner plus implementation |
 | Signing / account / testing | Upload-key custody, Play App Signing, account verification and track access require owner participation. | Owner |
@@ -85,9 +86,9 @@ prompt rules as a sandbox or add restrictions without a new owner decision.
 
 The [Acode comparison](../reports/2026-12-23-acode-linux.md) found a Play-listed
 PRoot terminal that advertises Alpine package installation. That is a useful
-precedent for packaging, not a ruling on AI-issued commands. Separately, Pi can
-automatically reinstall missing npm/Git packages from retained configuration;
-test that path independently of missing search helpers and model metadata.
+precedent for packaging, not a ruling on AI-issued commands. The [RPC fix](../reports/2026-12-23-pi-rpc-package-resolution.md)
+addresses configured package reinstalls in the new guest only. Verify active
+Pi bytes after upgrades and Restore; terminal Pi retains upstream behavior.
 
 ### AI-generated content
 

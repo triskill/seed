@@ -5,12 +5,12 @@
   "target_sdk": 36,
   "min_sdk": 26,
   "aab": {
-    "bytes": 150440355,
-    "sha256": "960522d1e6b6144e2388fdd17bc522c7a6666a5029e6c6000a31785743784d45"
+    "bytes": 150411507,
+    "sha256": "4290d5861825c59cfd8f4f1e9192e03fdfa83bae696f17df952f70c8c029621f"
   },
   "unsigned_apk": {
-    "bytes": 411089692,
-    "sha256": "05869abf2c49db5223f18684606b3be817d71add932fa60e3c8086beeb90c878"
+    "bytes": 410943388,
+    "sha256": "11c4818ffe822d1f1b89b9b7111d9d80fb3d65b28ef2e683f5d1d15ad044087d"
   },
   "bundletool": {
     "version": "1.18.3",
@@ -28,14 +28,14 @@
       "screenDensity": 420,
       "sdkVersion": 36
     },
-    "estimated_download_bytes_min": 150233873,
-    "estimated_download_bytes_max": 150233873,
+    "estimated_download_bytes_min": 150202758,
+    "estimated_download_bytes_max": 150202758,
     "delivered_assets": [
       {
         "split": "splits/base-master.apk",
         "asset": "assets/linux/rootfs.tar",
         "compression": 0,
-        "bytes": 397025792
+        "bytes": 396879360
       },
       {
         "split": "splits/base-master.apk",
@@ -47,17 +47,17 @@
   },
   "artifact_inventory": {
     "ok": true,
-    "artifact_bytes": 150440355,
+    "artifact_bytes": 150411507,
     "format": "AAB",
     "expected_abi": "arm64-v8a",
     "abis": [
       "arm64-v8a"
     ],
     "rootfs": {
-      "bytes": 397025792,
-      "compressed_bytes": 136663806,
+      "bytes": 396879360,
+      "compressed_bytes": 136634832,
       "compression_method": 8,
-      "compression_ratio": 2.9051275800119307
+      "compression_ratio": 2.9046719214321572
     },
     "runtime_metadata": {
       "bytes": 160,
@@ -190,7 +190,7 @@
     },
     "outputs": {
       "arm64-v8a": {
-        "sha256": "faa820f08cd89bf7bc3ffd2c5b3beb7dfe4dee652eb007cf03e1372502e31881",
+        "sha256": "ebcacd7778bdc7383ce520203ac31a8f9ef444d7ddaf2fefad6e61c69a1a3f40",
         "loads": [
           {
             "offset": 0,
@@ -207,7 +207,7 @@
         "symbols": "000000000000179c T Java_com_termux_terminal_JNI_close\n0000000000001020 T Java_com_termux_terminal_JNI_createSubprocess\n0000000000001700 T Java_com_termux_terminal_JNI_setPtyUTF8Mode\n00000000000016c0 T Java_com_termux_terminal_JNI_setPtyWindowSize\n0000000000001754 T Java_com_termux_terminal_JNI_waitFor\n"
       },
       "x86_64": {
-        "sha256": "1577ef2e8eded80a0046e12b8651ebe9285052020e8fce11493ee9e8e58fb2a2",
+        "sha256": "108fcfeb038d7d7a8080e632f00d2d142df11a28f293e2bc04e3c1527ddc48a4",
         "loads": [
           {
             "offset": 0,
@@ -224,7 +224,8 @@
         "symbols": "00000000000016f7 T Java_com_termux_terminal_JNI_close\n0000000000000ffc T Java_com_termux_terminal_JNI_createSubprocess\n0000000000001673 T Java_com_termux_terminal_JNI_setPtyUTF8Mode\n000000000000163a T Java_com_termux_terminal_JNI_setPtyWindowSize\n00000000000016c0 T Java_com_termux_terminal_JNI_waitFor\n"
       }
     },
-    "aar_sha256": "fefb66481152bd10b98ca5d9326fd79e91859855f81855250ff6b87185f51b30"
+    "aar_sha256": "51bf5ea4c80895ca96634cf3cd2ae3e94fd584af9ff98a550337792560758a00"
   },
-  "supersedes": "October unsigned local measurements; see docs/reports/2026-12-23-play-preflight.md"
+  "supersedes": "Initial unsigned preflight at a3e9a74; see docs/reports/2026-12-23-pi-rpc-package-resolution.md",
+  "build_id": "20261223T131243Z-10f8bb48"
 }

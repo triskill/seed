@@ -72,6 +72,10 @@ with synthetic missing paths and a recording `installParsedSource` replacement.
 call for two configured user sources, and zero calls offline. This tests the
 resolver, not full RPC startup, a network transfer or execution of a native binary.
 
+**Follow-up:** [Managed RPC now skips missing configured packages](2026-12-23-pi-rpc-package-resolution.md)
+in a newer rebuilt guest. The experiment above describes the initial preflight
+artifact. Explicit commands and retained older guests still need separate review.
+
 ## What to do next
 
 - **Keep Play responsible for delivering and updating Seed's own runtime.** Keep

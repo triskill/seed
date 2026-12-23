@@ -17,6 +17,11 @@ spec.loader.exec_module(checker)
 ROOT = SCRIPT.parents[1]
 PI = 'usr/local/lib/node_modules/@earendil-works/pi-coding-agent/'
 MANAGER = PI + 'dist/utils/tools-manager.js'
+RPC_FILES = {PI + 'dist/' + name: name.encode() for name in (
+    'main.js', 'core/resource-loader.js', 'core/package-manager.js')}
+RUNNER = 'home/seed/backend/seed_backend/pi_runner.py'
+RUNNER_ASSET = 'assets/backend-patches/pi_runner.py'
+RUNNER_BYTES = (ROOT / 'backend/seed_backend/pi_runner.py').read_bytes()
 
 
 class PayloadTests(unittest.TestCase):
@@ -29,6 +34,7 @@ class PayloadTests(unittest.TestCase):
             'home/seed/backend/seed_backend/service.py': b'backend', 'home/seed/app/seed_app/app.py': b'app',
             PI + 'dist/cli.js': b'cli', PI + 'package.json': ('{"name":"@earendil-works/pi-coding-agent","version":"%s"}' % version).encode(),
             MANAGER: (ROOT / 'scripts/pi-tools-manager.mjs').read_bytes(),
+            RUNNER: RUNNER_BYTES, **RPC_FILES,
         }
         tar = io.BytesIO()
         with tarfile.open(fileobj=tar, mode='w') as archive:
@@ -50,20 +56,33 @@ class PayloadTests(unittest.TestCase):
         with zipfile.ZipFile(self.path, 'w') as z:
             for name, data in self.entries(prefix):
                 z.writestr(name, tar.getvalue()[:end if truncate else None] if name.endswith('rootfs.tar') else data)
+            if missing != RUNNER_ASSET:
+                z.writestr(prefix + RUNNER_ASSET, b'stale' if changed == RUNNER_ASSET else RUNNER_BYTES)
             for rel in ['LICENSE', 'third_party/termux-native/LICENSE.md', 'third_party/termux-native/Apache-2.0.txt',
                         'third_party/notices/fd-MIT.txt', 'third_party/notices/ripgrep-MIT.txt']:
                 leaf = Path(rel).name
                 if leaf != missing:
                     z.writestr(prefix + 'assets/notices/' + leaf, b'wrong' if leaf == changed else (ROOT / rel).read_bytes())
-        # Real binaries are hash-pinned; substitute the tiny synthetic ELF's hash only.
+        # Replace real binary/module pins with hashes of our synthetic fixture bytes.
         digest = hashlib.sha256(elf()).hexdigest()
-        with patch.dict(checker.HELPER_HASHES, {'arm64-v8a': {'usr/bin/rg': digest, 'usr/bin/fd': digest}}):
+        rpc = {path: hashlib.sha256(data).hexdigest() for path, data in RPC_FILES.items()}
+        with patch.dict(checker.HELPER_HASHES, {'arm64-v8a': {'usr/bin/rg': digest, 'usr/bin/fd': digest}}), \
+                patch.dict(checker.RPC_HASHES, rpc):
             return checker.inspect(self.path, 'arm64-v8a', verify_payload=True)
 
     def test_strict_payload_accepts_apk_and_aab(self):
         for prefix in ['', 'base/']:
             report = self.package(prefix)
             self.assertTrue(report['ok'], report['errors'])
+
+    def test_rejects_missing_stale_and_duplicate_rpc_modules_and_runner(self):
+        for prefix in ['', 'base/']:
+            for name in [*RPC_FILES, RUNNER, RUNNER_ASSET]:
+                for field in ['missing', 'changed', 'duplicate']:
+                    if field == 'duplicate' and name == RUNNER_ASSET:
+                        continue  # ZIP duplicates are covered by the outer inventory checks.
+                    with self.subTest(prefix=prefix, name=name, field=field):
+                        self.assertFalse(self.package(prefix, **{field: name})['ok'])
 
     def test_required_guest_entry_points_and_terminator(self):
         for change in [{'missing': 'usr/bin/node'}, {'missing': 'usr/local/bin/pi'}, {'version': '0.85.0'},
