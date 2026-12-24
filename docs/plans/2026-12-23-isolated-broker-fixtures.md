@@ -2,6 +2,8 @@
 
 > **REQUIRED SUB-SKILL:** Use the executing-plans skill to implement this plan task-by-task.
 
+**Status:** [Built and exercised locally](../reports/2026-12-24-broker-fixtures.md), including a host adapter ↔ Kotlin text exchange. No Android execution or activation.
+
 **Goal:** Test both sides of the proposed inference boundary without activating it or using personal packages, secrets, devices or upstream services.
 
 **Architecture:** Two disposable debug-only Android targets reuse the actual IPC and broker sources, with a synthetic credential and loopback upstream. Independently exercise a distinct Pi provider with synthetic broker IO in the distribution extracted from the measured AAB. Prefer this over installing a debug variant over Seed or connecting Pi to a real provider. These are separate gates, not an end-to-end Android bridge.

@@ -25,7 +25,7 @@ chat content, photos, coordinates or tester identities.
 | Extraction starts bundled PRoot, Python backend, Flask and Pi; verify active guest build ID and bundled `fd`/`rg` offline |  |  |  |
 | Managed Pi startup/reload with synthetic missing npm/Git packages: no implicit installs on fresh, updated or restored guest; no settings loss |  |  | Record active guest ID and Pi hashes; retained old guests may be unpatched |
 | Trusted and execution packages have distinct UIDs and expected signers; missing/incompatible companion fails closed; synthetic credentials stay outside guest |  |  | **Pending protected cutover** |
-| Broker rejects wrong caller/expired authority; cancellation, consumer loss and owner death stop blocked IO without leaking descriptors or secrets |  |  | Requires prior isolated cross-UID tests |
+| Broker rejects wrong caller/expired authority; cancellation, consumer loss and owner death stop blocked IO without leaking descriptors or secrets |  |  | Requires prior [isolated cross-UID tests](../reports/2026-12-24-broker-fixtures.md) |
 | Provider setup with **test key**; chat produces a response and generates/edits local app |  |  |  |
 | App WebView shows generated app; terminal opens/executes; rotation and process recreation |  |  |  |
 | Camera/location/sensors: deny, allow once, remembered allow/revoke; no unexpected data upload |  |  |  |

@@ -8,8 +8,11 @@ Python tests/static checks, Android JVM/debug lint, and tracked-HEAD secret scan
 remain intact. Run verification before merging a PR; optionally run `make verify`
 locally during development. Both CI and `make verify` use `make verify-android`
 for the app, runtime-contract and credential-core JVM tests and debug lint, plus
-credential-probe debug lint and compilation of synthetic Android tests. This
-neither installs a package nor exercises Binder/pipe behavior on a device.
+credential-probe and disposable broker fixture lint, host loopback tests and
+compilation of synthetic Android tests. This neither installs a package nor
+exercises Binder/pipe behavior on a device. The [pinned Pi exchange](../runtime/provider-broker/README.md)
+is opt-in (`make verify-pi-broker`), not part of CI: it requires a trusted
+extraction of the patched guest distribution.
 
 To make successful checks mandatory for merge, configure GitHub branch protection
 or a ruleset for `main` requiring these jobs. That repository setting is not changed

@@ -10,15 +10,16 @@
 
 ---
 
-## Current handoff — 2026-12-23
+## Current handoff — 2026-12-24
 
 Use [prerelease Phase 1a](2026-11-03-play-beta-prerelease.md#phase-1a--finish-provider-credential-isolation-without-limiting-agents)
 for the current release gates. The [broker checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
 addresses number precision and terminal SSE completion after the original Task 6
 review. Task 6 now has an [inactive transport implementation](../reports/2026-12-23-broker-transport.md).
-Next: separate-UID synthetic transport acceptance and cancellation/timeout checks,
-not vault reimplementation. Keep the endpoint unavailable. Coordinate companion
-lifetime with Phase 2.
+The [disposable Android pair and pinned Pi fixtures](../reports/2026-12-24-broker-fixtures.md)
+are built and the host exchange ran. Next: companion-local transport and protected
+catalog/launch plumbing, plus separately authorized cross-UID tests. Keep the
+endpoint unavailable. Coordinate companion lifetime with Phase 2.
 Earlier device commands and approvals below are historical, not permission to
 use devices, personal credentials or paid inference now.
 
@@ -123,6 +124,11 @@ For every code task: write regression tests, observe meaningful red, implement m
 ## Batch 3 — executed pinned-Pi adapter gate
 
 ### Task 7: Broker-backed Pi provider
+
+**Partial — 2026-12-24:** The additive adapter has executed against the patched
+0.84.2 CLI and pi-ai. `make verify-pi-broker` also tests one real text exchange
+with the Kotlin kernel over host pipes. Synthetic models only. The Android bridge,
+bundled extension, protected Python paths and active catalog remain outstanding.
 
 **Files:** create `runtime/provider-broker/{package.json,src/extension.ts,test/}`; modify `scripts/build-runtime.sh` and `backend/seed_backend/{orchestrator,pi_control,model_catalog,process_env}.py` with focused tests.
 

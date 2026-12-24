@@ -9,8 +9,9 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next:** Phase 1a [transport device gates](../reports/2026-12-23-broker-transport.md)
-require an isolated synthetic cross-UID fixture and separate device approval.
+**Next:** Phase 1a [isolated fixtures](../reports/2026-12-24-broker-fixtures.md)
+are built. Continue the companion-local bridge and protected catalog design.
+Cross-UID device gates still require separate approval.
 Phase 2 shutdown foundations can proceed independently of Play correspondence.
 Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
 is verified in a rebuilt guest, not on existing devices.
@@ -184,8 +185,12 @@ unavailable; no Settings/credential migration or protected runtime was activated
   deadline and network cancellation on isolated devices. Decide session reopening,
   supported Android versions and remaining schema/keepalive limitations before
   activation. Continuous hosting does not imply unbounded individual requests.
-- [ ] Execute the pinned-Pi broker adapter with streaming, tool calls, cancellation,
-  usage/model selection and declared provider scope. Prior plan starts protected
+- [x] Build the two disposable debug targets, compile instrumentation and test
+  pinned Pi 0.84.2 control, synthetic tools, usage, errors, aborts and a native
+  broker text round trip on the host. No provider or device acceptance implied.
+- [ ] Connect the packaged adapter to companion-local IPC, with broker-supplied
+  public model metadata, bounded framing, grant lifecycle, cancellation and no
+  upstream credentials in catalog or launch paths. Prior plan starts protected
   support with OpenRouter; do not silently remove other providers or claim their
   keys are protected. Confirm final provider scope before product cutover.
 - [ ] Move **all** backend/Python/Pi/terminal/generated-app execution to the companion

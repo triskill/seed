@@ -18,7 +18,7 @@ release blockers below remain.
 
 ---
 
-## Google Play beta preparation — 2026-12-23
+## Google Play beta preparation — 2026-12-24
 
 `play-beta-prerelease` · **Hold upload, including Internal testing.** Internal is
 still the first intended track. Use the [phase plan](docs/plans/2026-11-03-play-beta-prerelease.md)
@@ -45,13 +45,16 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
   installs. Retained older Pi installations are not patched by the runner alone.
 - [x] Phase 1a: [inactive broker transport](docs/reports/2026-12-23-broker-transport.md),
   separate inference limits, host admission/cancellation tests and probe compilation.
-- [ ] **Next — Phase 1a:** compose a disposable cross-UID fixture with synthetic
-  grants and loopback upstream. With device approval, verify signer/UID checks,
-  real owner death, blocked pipes, failed replies and network cancellation. Keep
-  production endpoints unavailable. No personal-app instrumentation.
-- [ ] Execute the pinned-Pi broker adapter, then companion UID execution, safe
-  migration and verified two-package delivery. No live credentials or trusted-UID
-  fallback.
+- [x] [Disposable Android pair and Pi fixture](docs/reports/2026-12-24-broker-fixtures.md):
+  compiled both debug apps and instrumentation; ran pinned Pi catalog, a synthetic
+  tool turn and the adapter ↔ Kotlin text exchange on the host. Not device proof.
+- [ ] **Next — Phase 1a:** implement the companion-local bridge and protected
+  catalog/launch path against synthetic transport. Keep production inactive.
+  Verify grants, cancellation and session renewal without credential fallback.
+- [ ] With separate approval, run disposable cross-UID tests: identity, owner
+  death, blocked pipes, reply failure and network cancellation. No personal-app
+  instrumentation. Finish execution UID separation, durable migration and
+  verified two-package delivery before cutover.
 - [ ] Phase 2: coordinate notification/binder/timeout Stop with Restore, PTY and
   backend ownership; prove exit and explicit Start. Preserve continuous hosting
   when the UI backgrounds. `dataSync` is time-limited, `specialUse` unapproved.
