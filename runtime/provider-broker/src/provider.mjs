@@ -7,19 +7,26 @@ const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const cancelled = Symbol('cancelled');
 
 export function providerConfig(createStream, exchange) {
+  return catalogProvider(createStream, [{ id, name: 'Synthetic text', contextWindow: 32768, maxTokens }],
+    () => exchange, 'Seed broker fixture', 'fixture-only');
+}
+
+export function catalogProvider(createStream, catalog, exchangeFor, name, placeholder) {
+  const approved = new Map(catalog.map(entry => [entry.id, entry.maxTokens]));
   return {
-    name: 'Seed broker fixture', api, baseUrl: 'offline', apiKey: 'fixture-only',
-    models: [{ id, name: 'Synthetic text', reasoning: false, input: ['text'], cost,
-      contextWindow: 32768, maxTokens }],
+    name, api, baseUrl: 'offline', apiKey: placeholder,
+    models: catalog.map(entry => ({ ...entry, reasoning: false, input: ['text'], cost })),
     streamSimple(model, context, options = {}) {
       const stream = createStream();
-      void produce(stream, exchange, model, context, options);
+      void produce(stream, approved, exchangeFor, model, context, options);
       return stream;
     },
   };
 }
 
-async function produce(stream, exchange, model, context, options) {
+async function produce(stream, approved, exchangeFor, model, context, options) {
+  const id = model.id;
+  const maxTokens = approved.get(id);
   const output = { role: 'assistant', content: [], api, provider: 'seed-broker', model: id,
     timestamp: Date.now(), stopReason: 'pending', usage: { ...cost, totalTokens: 0, cost: { ...cost, total: 0 } } };
   const controller = new AbortController();
@@ -27,7 +34,8 @@ async function produce(stream, exchange, model, context, options) {
   let timer;
   stream.push({ type: 'start', partial: output });
   try {
-    check(model.provider === output.provider && model.id === id && model.api === api);
+    check(model.provider === output.provider && maxTokens && model.api === api);
+    const exchange = exchangeFor(id);
     const timeout = options.timeoutMs ?? 180000;
     check(Number.isSafeInteger(timeout) && timeout > 0);
     const duration = Math.min(timeout, 180000);
