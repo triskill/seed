@@ -29,6 +29,22 @@ class OpenRouterClientTest {
             assertFalse(events.joinToString().contains(secret)); return events
         } finally { server.shutdown() }
     }
+    @Test fun loopbackFixturesBypassSystemProxySelection() {
+        val original = java.net.ProxySelector.getDefault()
+        val consulted = java.util.concurrent.atomic.AtomicBoolean()
+        try {
+            java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI): List<java.net.Proxy> {
+                    consulted.set(true)
+                    return listOf(java.net.Proxy.NO_PROXY)
+                }
+                override fun connectFailed(uri: java.net.URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+            })
+            run("", 401)
+            assertFalse(consulted.get())
+        } finally { java.net.ProxySelector.setDefault(original) }
+    }
+
     @Test fun textToolsUsageRepeatedFinishAndDone() {
         val events = run(": keepalive\r\n\r\n" + frame("""{"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}""") +
             frame("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{"}}]},"finish_reason":null}]}""") +

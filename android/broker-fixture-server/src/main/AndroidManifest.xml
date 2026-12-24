@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="cz.trety.seed.fixture.server.INFER" android:protectionLevel="signature" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="cz.trety.seed.fixture.client" /></queries>
+    <application android:allowBackup="false" android:label="Synthetic Broker Server"
+        android:networkSecurityConfig="@xml/fixture_network">
+        <service android:name=".BrokerService" android:exported="true"
+            android:permission="cz.trety.seed.fixture.server.INFER" />
+    </application>
+</manifest>

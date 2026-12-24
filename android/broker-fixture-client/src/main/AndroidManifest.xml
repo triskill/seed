@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="cz.trety.seed.fixture.server.INFER" />
+    <queries><package android:name="cz.trety.seed.fixture.server" /></queries>
+    <application android:allowBackup="false" android:label="Synthetic Broker Client">
+        <service android:name=".OwnerService" android:exported="false" android:process=":owner" />
+        <service android:name=".IsolatedCallerService" android:exported="false"
+            android:isolatedProcess="true" android:process=":untrusted" />
+    </application>
+</manifest>

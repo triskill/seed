@@ -135,6 +135,12 @@ release-check:  ## build then inspect the freshly built unsigned release AAB
 check-play-artifact:  ## inspect Play APK/AAB for the beta ABI and release contract
 	@python3 scripts/check-play-artifact.py "$(PLAY_ARTIFACT)" --expected-abi "$(PLAY_ABI)" --verify-payload
 
+.PHONY: verify-pi-broker
+verify-pi-broker:  ## offline provider + Kotlin exchange; SEED_PI_PACKAGE must be an absolute trusted Pi extraction
+	@node --test runtime/provider-broker/test/*.test.mjs
+	@cd android && SEED_TEST_NODE="$$(command -v node)" ./gradlew -PpinnedBrokerExchange=true \
+		:broker-fixture-server:testDebugUnitTest --tests '*PinnedExchangeTest'
+
 verify-play-tools:  ## run all Play release tool fixture tests (no device)
 	@node --test scripts/tests/pi-tools-manager.test.mjs scripts/tests/patch-pi-rpc.test.mjs
 	@python3 -m unittest discover -s scripts/tests -p 'test_play_*.py'
@@ -388,7 +394,9 @@ verify-android:  ## run JVM tests and debug lint; compile synthetic probe tests 
 	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug \
 		:runtime-contract:testDebugUnitTest :runtime-contract:lintDebug \
 		:credential-core:testDebugUnitTest :credential-core:lintDebug \
-		:credential-probe:compileDebugAndroidTestKotlin :credential-probe:lintDebug
+		:credential-probe:compileDebugAndroidTestKotlin :credential-probe:lintDebug \
+		:broker-fixture-server:testDebugUnitTest :broker-fixture-server:lintDebug \
+		:broker-fixture-client:compileDebugAndroidTestKotlin :broker-fixture-client:lintDebug
 
 .PHONY: clean
 clean:  ## clean android build outputs, python caches, logs

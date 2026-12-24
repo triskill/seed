@@ -38,9 +38,12 @@ internal class BrokerCancellation {
 }
 
 /** Private client: no shared ApiModule interceptors, redirects, retries or caller destinations. */
-internal class OpenRouterClient private constructor(private val keys: TrustedCredentialUse, private val url: HttpUrl, config: BrokerConfig) : Closeable {
+internal class OpenRouterClient private constructor(private val keys: TrustedCredentialUse, private val url: HttpUrl,
+    config: BrokerConfig, loopback: Boolean = false) : Closeable {
     constructor(keys: TrustedCredentialUse, config: BrokerConfig = BrokerConfig()) : this(keys, ProviderRegistry.resolve("openrouter")!!.chatUrl.toHttpUrl(), config)
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    private val client = OkHttpClient.Builder().apply {
+        if (loopback) proxy(java.net.Proxy.NO_PROXY).socketFactory(DirectFixtureSockets)
+    }.followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(config.connectMillis,TimeUnit.MILLISECONDS).readTimeout(config.readMillis,TimeUnit.MILLISECONDS)
         .writeTimeout(config.writeMillis,TimeUnit.MILLISECONDS).callTimeout(config.overallMillis,TimeUnit.MILLISECONDS).build()
     fun stream(body: String, cancellation: BrokerCancellation, authorized: () -> Boolean, emit: (String) -> Unit) {
@@ -71,12 +74,22 @@ internal class OpenRouterClient private constructor(private val keys: TrustedCre
     override fun close() { client.dispatcher.cancelAll(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
     override fun toString() = "OPENROUTER_CLIENT"
     companion object {
-        /** Host-only loopback seam; production constructor always uses ProviderRegistry. */
+        /** Synthetic fixtures only. Never route loopback requests via a system proxy. */
         fun forTest(keys: TrustedCredentialUse, url: HttpUrl, config: BrokerConfig): OpenRouterClient {
             require(url.host == "localhost" || url.host == "127.0.0.1" || url.host == "::1")
-            return OpenRouterClient(keys,url,config)
+            return OpenRouterClient(keys, url, config, loopback = true)
         }
     }
+}
+
+// Disabling OkHttp's HTTP proxy alone still allows JVM sockets to use a SOCKS proxy.
+// OkHttp connects an unbound socket; don't support other creation modes in the fixture.
+private object DirectFixtureSockets : javax.net.SocketFactory() {
+    override fun createSocket() = java.net.Socket(java.net.Proxy.NO_PROXY)
+    override fun createSocket(host: String, port: Int): Nothing = error("Unexpected socket mode")
+    override fun createSocket(host: java.net.InetAddress, port: Int): Nothing = error("Unexpected socket mode")
+    override fun createSocket(host: String, port: Int, local: java.net.InetAddress, localPort: Int): Nothing = error("Unexpected socket mode")
+    override fun createSocket(host: java.net.InetAddress, port: Int, local: java.net.InetAddress, localPort: Int): Nothing = error("Unexpected socket mode")
 }
 
 private class SseDecoder(private val source: BufferedSource, private val cancel: BrokerCancellation, private val emit: (String) -> Unit) {

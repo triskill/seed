@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Seed"
 include(":app", ":runtime-contract", ":runtime-companion", ":probe-untrusted", ":credential-core", ":credential-probe")
+include(":broker-fixture-server", ":broker-fixture-client")
