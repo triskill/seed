@@ -138,6 +138,7 @@ check-play-artifact:  ## inspect Play APK/AAB for the beta ABI and release contr
 .PHONY: verify-pi-broker
 verify-pi-broker:  ## offline provider + Kotlin exchange; SEED_PI_PACKAGE must be an absolute trusted Pi extraction
 	@node --test runtime/provider-broker/test/*.test.mjs
+	@PYTHONPATH="$(CURDIR)/backend" .venv/bin/python runtime/provider-broker/test/roles.py
 	@cd android && SEED_TEST_NODE="$$(command -v node)" ./gradlew -PpinnedBrokerExchange=true \
 		:broker-fixture-server:testDebugUnitTest --tests '*PinnedExchangeTest'
 
@@ -388,11 +389,12 @@ verify-python:  ## run both Python suites
 # existing diagnostics; do not suppress failures or claim full-project coverage.
 verify-python-static:  ## run incremental Python lint and type checks
 	@.venv/bin/ruff check --target-version py311 --select E4,E7,E9,F821,F823 backend/seed_backend webapp/seed_app
-	@.venv/bin/mypy --follow-imports=skip --ignore-missing-imports backend/seed_backend/config.py backend/seed_backend/flask_manager.py backend/seed_backend/process_env.py webapp/seed_app/app.py
+	@.venv/bin/mypy --follow-imports=skip --ignore-missing-imports backend/seed_backend/config.py backend/seed_backend/flask_manager.py backend/seed_backend/process_env.py backend/seed_backend/protected_pi.py webapp/seed_app/app.py
 
 verify-android:  ## run JVM tests and debug lint; compile synthetic probe tests (no device)
 	@cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug \
 		:runtime-contract:testDebugUnitTest :runtime-contract:lintDebug \
+		:companion-bridge:testDebugUnitTest :companion-bridge:lintDebug :runtime-companion:compileDebugKotlin \
 		:credential-core:testDebugUnitTest :credential-core:lintDebug \
 		:credential-probe:compileDebugAndroidTestKotlin :credential-probe:lintDebug \
 		:broker-fixture-server:testDebugUnitTest :broker-fixture-server:lintDebug \

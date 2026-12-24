@@ -62,11 +62,14 @@ internal class FixtureUpstream : Closeable {
         }
         require(headers["authorization"] == "Bearer $secret")
         val size = headers.getValue("content-length").toLong()
-        require(size in 1..4096)
+        require(size in 1..262144)
         val body = BoundedJson.obj(BoundedJson.parse(input.readByteArray(size)))
         require(body["model"] == "test-model" && body["stream"] == true)
-        val message = BoundedJson.obj(BoundedJson.array(body["messages"]).single())
-        val prompt = message["content"]
+        val messages = BoundedJson.array(body["messages"]).map(BoundedJson::obj)
+        // The real CLI prepends its system prompt. Only a single synthetic user turn is accepted.
+        require(messages.size == 1 || (messages.size == 2 && messages.first()["role"] == "system"))
+        require(messages.last()["role"] == "user")
+        val prompt = messages.last()["content"]
         val text = when (prompt) {
             "hello" -> "hello"
             "stall" -> "started"

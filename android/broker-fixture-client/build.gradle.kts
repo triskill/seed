@@ -21,7 +21,7 @@ android {
 androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { it.enable = false }
 
 dependencies {
-    implementation(project(":runtime-contract"))
+    implementation(project(":companion-bridge"))
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }

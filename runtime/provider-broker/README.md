@@ -5,7 +5,7 @@ From the checkout root, with Node 22.19.0 and the patched Pi **0.84.2** package 
 ```sh
 export SEED_PI_PACKAGE=/absolute/path/to/extracted/pi-coding-agent
 node --test runtime/provider-broker/test/*.test.mjs
-# With the Android build toolchain and ANDROID_HOME set, also run the Kotlin exchange:
+# With the project's .venv, Android build toolchain and ANDROID_HOME, also run Python and Kotlin:
 make verify-pi-broker
 ```
 
@@ -15,6 +15,14 @@ No install or keys. The harness checks both package versions and the three revie
 - The separate test-only `synthetic.ts` runs a real CLI prompt with built-in tools disabled. The scripted exchange calls one harmless echo tool with fragmented JSON arguments and completes a second turn from its result.
 - The stream-contract child injects a synthetic exchange into the same provider factory and consumes real pi-ai assistant event streams. `exchange(requestJson, emit, signal)` emits one complete newline-terminated Android event string at a time and returns (or resolves) at EOF. It must honor cancellation. Invalid frames abort the exchange; subsequent emissions are ignored. Tool arguments that would lose numeric precision or contain duplicate keys are rejected. No model, endpoint, auth or headers are sent in the request JSON. The fixture accepts text followed by contiguous, possibly interleaved tool indexes, with strict object arguments. Unsupported reasoning, images, schemas, content filtering and malformed or incomplete exchanges fail closed. Usage is reported without pricing.
 
-- `make verify-pi-broker` runs those tests and an opt-in JVM round trip. `PinnedExchangeTest` runs `test/exchange.mjs` as a child: actual adapter request → anonymous host pipe → Kotlin grant/schema checks → loopback SSE → NDJSON host pipe → pinned pi-ai text result. The host chooses the synthetic grant/model. This is not a companion protocol.
+- `make verify-pi-broker` runs those tests and two opt-in JVM exchanges. The first runs `test/exchange.mjs`: adapter → anonymous pipe → Kotlin grant/schema checks → loopback SSE → NDJSON → pinned pi-ai text result. The second runs `test/bridge-cli.mjs`: actual CLI → Unix socket → `BridgeEngine` → host pipes → same Kotlin broker and synthetic upstream. Neither uses Android Binder.
+
+## Explicit companion bridge
+
+`src/bridge.ts` is separate from the rejecting fixture. It awaits one `SEED1 LIST` from `/run/seed-broker/bridge.sock` before registering `seed-broker`. Only the returned model IDs and limits are used. No default model, credential lookup by the transport, network fallback, retry or session renewal. `local-placeholder` only marks the provider available to Pi. The dormant Python profile uses dedicated Pi state, disables retries by RPC and checks the exact selected model, limits and thinking level before accepting sends. `test/roles.py` exercises these launches against a synthetic Unix peer with temporary guest paths, verifies control/middleman/worker tool sets without invoking a tool and rejects a changing catalog. These directories are not an isolation boundary against other processes of the same UID.
+
+Each `CALL` uses a fresh Unix connection, kept open through response EOF; cancellation destroys it. The client admits two concurrent operations without queuing. Catalog reads are limited to 16 KiB and 10 seconds; inference to 256 KiB request JSON and 1 MiB response, 30 seconds idle and at most 180 seconds total. The existing stream decoder validates the native events and requires a final success.
+
+For synthetic host integration run `node /absolute/path/to/test/bridge-cli.mjs /absolute/path/to/test.sock` with the pinned package above. Only the test preload maps the fixed guest path to the specified Unix socket. It runs the actual extension with tools disabled, selects `test-model` (32768/8), sends `hello` and requires exactly `hello` with `stop`. Exit status 0 indicates success. No TCP or DNS is enabled.
 
 Not packaged or enabled in Seed. No Android Binder execution, real inference, paid access or deployed protection is implied.

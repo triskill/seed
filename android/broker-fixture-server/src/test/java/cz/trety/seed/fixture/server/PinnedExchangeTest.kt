@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
 
 /** Opt-in only. Anonymous host pipes stand in for the future companion bridge, NOT Binder. */
 class PinnedExchangeTest {
+    @Test fun cliUsesNativeBridgeOverUnixSocket() = hostBridgeExchange()
+
     @Test fun realPiAdapterExchangesFramesWithNativeBroker() {
         val tests = File(System.getProperty("seed.adapter"))
         val home = Files.createTempDirectory("seed-bridge").toFile()

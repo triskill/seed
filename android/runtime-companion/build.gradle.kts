@@ -24,7 +24,7 @@ tasks.matching { it.name == "compileDebugKotlin" }.configureEach { dependsOn(pro
 dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.1")
-    add("debugImplementation", project(":runtime-contract"))
+    add("debugImplementation", project(":companion-bridge"))
     add("debugImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     add("debugImplementation", "org.apache.commons:commons-compress:1.27.1")
 }

@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.*
+import cz.trety.seed.bridge.ApprovedModel
+import cz.trety.seed.bridge.CompanionBridge
 import android.system.Os
 import android.system.OsConstants.*
 import android.system.StructPollfd
@@ -90,6 +94,37 @@ class BrokerPairTest {
             if (firstFrame && bytes.toString("UTF-8").contains('\n')) break
         }
         return bytes.toString("UTF-8")
+    }
+
+    @Test fun privateSocketExposesOnlyApprovedCatalogAndStreamsViaBinder() = session { api, id ->
+        val models = listOf(ApprovedModel("test-model", 32768, 8, "fixture"))
+        val bridge = CompanionBridge.start(context, api, id, models, SystemClock.elapsedRealtime() + 30000)
+        val address = LocalSocketAddress(bridge.socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM)
+        fun exchange(request: String): String = LocalSocket().use { socket ->
+            socket.connect(address)
+            socket.soTimeout = 5000
+            assertEquals(Process.myUid(), socket.peerCredentials.uid)
+            socket.outputStream.write(request.toByteArray())
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(256)
+            while (true) {
+                val n = socket.inputStream.read(buffer)
+                if (n < 0) break
+                bytes.write(buffer, 0, n)
+                assertTrue(bytes.size() <= 4096)
+            }
+            bytes.toString("UTF-8")
+        }
+        try {
+            assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange("SEED1 LIST\n"))
+            val body = """{"messages":[{"role":"user","content":"hello"}]}"""
+            assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
+                exchange("SEED1 CALL test-model ${body.length}\n$body"))
+        } finally {
+            bridge.close()
+            assertTrue(bridge.awaitStopped(3000))
+            assertFalse(bridge.socketFile.exists())
+        }
     }
 
     @Test fun forwardedBinderRejectsIsolatedUidWithoutPermission() = session { api, _ ->
