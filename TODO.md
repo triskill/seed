@@ -48,9 +48,13 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [x] [Disposable Android pair and Pi fixture](docs/reports/2026-12-24-broker-fixtures.md):
   compiled both debug apps and instrumentation; ran pinned Pi catalog, a synthetic
   tool turn and the adapter ↔ Kotlin text exchange on the host. Not device proof.
-- [ ] **Next — Phase 1a:** implement the companion-local bridge and protected
-  catalog/launch path against synthetic transport. Keep production inactive.
-  Verify grants, cancellation and session renewal without credential fallback.
+- [x] [Dormant companion bridge and protected launch](docs/reports/2026-12-24-companion-bridge.md):
+  real Pi CLI → host Unix socket → Kotlin broker → synthetic loopback; separate
+  protected role checks. Compiled the Android socket/Binder test, did not run it.
+- [ ] **Next — Phase 1a:** define companion process/session ownership. Prove native
+  grant provisioning, revocation and explicit replacement after shutdown with
+  synthetic data. Package the extension and verify the private PRoot directory
+  bind in isolation. Keep production inactive; no trusted-UID fallback.
 - [ ] With separate approval, run disposable cross-UID tests: identity, owner
   death, blocked pipes, reply failure and network cancellation. No personal-app
   instrumentation. Finish execution UID separation, durable migration and

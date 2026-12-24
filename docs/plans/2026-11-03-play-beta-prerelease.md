@@ -9,8 +9,9 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next:** Phase 1a [isolated fixtures](../reports/2026-12-24-broker-fixtures.md)
-are built. Continue the companion-local bridge and protected catalog design.
+**Next (2026-12-24):** Phase 1a [companion bridge and protected roles](../reports/2026-12-24-companion-bridge.md)
+passed host checks. Define companion process ownership, trusted grant delivery,
+session retirement/replacement and guest bind and packaging checks.
 Cross-UID device gates still require separate approval.
 Phase 2 shutdown foundations can proceed independently of Play correspondence.
 Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
@@ -188,9 +189,12 @@ unavailable; no Settings/credential migration or protected runtime was activated
 - [x] Build the two disposable debug targets, compile instrumentation and test
   pinned Pi 0.84.2 control, synthetic tools, usage, errors, aborts and a native
   broker text round trip on the host. No provider or device acceptance implied.
-- [ ] Connect the packaged adapter to companion-local IPC, with broker-supplied
-  public model metadata, bounded framing, grant lifecycle, cancellation and no
-  upstream credentials in catalog or launch paths. Prior plan starts protected
+- [x] Implement the dormant socket bridge, bounded relay, synthetic catalog and
+  protected Pi role launch. Test the real CLI through Kotlin on the host and
+  compile the disposable client socket/Binder test. No production activation.
+- [ ] Package the adapter, verify PRoot directory mapping, compose authenticated
+  public metadata and grant delivery, and prove session replacement, cancellation
+  and no upstream credentials in catalog or launch paths. Prior plan starts protected
   support with OpenRouter; do not silently remove other providers or claim their
   keys are protected. Confirm final provider scope before product cutover.
 - [ ] Move **all** backend/Python/Pi/terminal/generated-app execution to the companion

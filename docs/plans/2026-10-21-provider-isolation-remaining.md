@@ -17,9 +17,10 @@ for the current release gates. The [broker checkpoint](../reports/2026-11-04-pre
 addresses number precision and terminal SSE completion after the original Task 6
 review. Task 6 now has an [inactive transport implementation](../reports/2026-12-23-broker-transport.md).
 The [disposable Android pair and pinned Pi fixtures](../reports/2026-12-24-broker-fixtures.md)
-are built and the host exchange ran. Next: companion-local transport and protected
-catalog/launch plumbing, plus separately authorized cross-UID tests. Keep the
-endpoint unavailable. Coordinate companion lifetime with Phase 2.
+now include the [companion bridge and protected launch](../reports/2026-12-24-companion-bridge.md).
+Next: companion process ownership, authenticated grant delivery, explicit session
+replacement and guest packaging/binds. Keep the endpoint unavailable. Coordinate
+companion lifetime with Phase 2. Cross-UID tests need separate approval.
 Earlier device commands and approvals below are historical, not permission to
 use devices, personal credentials or paid inference now.
 
@@ -126,9 +127,10 @@ For every code task: write regression tests, observe meaningful red, implement m
 ### Task 7: Broker-backed Pi provider
 
 **Partial — 2026-12-24:** The additive adapter has executed against the patched
-0.84.2 CLI and pi-ai. `make verify-pi-broker` also tests one real text exchange
-with the Kotlin kernel over host pipes. Synthetic models only. The Android bridge,
-bundled extension, protected Python paths and active catalog remain outstanding.
+0.84.2 CLI and pi-ai. `make verify-pi-broker` tests host pipe and Unix socket
+exchanges with the Kotlin broker and all three dormant Python roles against a
+synthetic peer. The Android listener and Binder client compile. Packaging, PRoot
+mapping, device execution and production control/selection remain outstanding.
 
 **Files:** create `runtime/provider-broker/{package.json,src/extension.ts,test/}`; modify `scripts/build-runtime.sh` and `backend/seed_backend/{orchestrator,pi_control,model_catalog,process_env}.py` with focused tests.
 

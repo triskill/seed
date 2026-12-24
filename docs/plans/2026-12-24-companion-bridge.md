@@ -16,6 +16,10 @@
 - ASCII `SEED1 LIST\n` returns `SEED1 MODELS\n` then 1–32 lines `<id> <contextWindow> <maxTokens>\n` and EOF (≤16 KiB). Unique model IDs up to 256 ASCII characters matching `[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*(:[A-Za-z0-9][A-Za-z0-9._-]*)?`. Context 1–8388608, output 1–32768, output ≤ context. Canonical decimal integers only. Pi provider is `seed-broker`, model name equals ID, text only and thinking off.
 - ASCII `SEED1 CALL <id> <bytes>\n` followed by exactly 1–262144 bytes of UTF-8 request JSON. Maximum header 300 bytes including LF. Keep the write side open; closure, extra bytes or timeout cancel. The response is the existing native NDJSON, ≤1048576 bytes through EOF. Missing success, invalid catalog, bad framing or disconnection fails closed, no retry. Use at most two workers, no queue, bounded read/progress and total waits. An expired session must be replaced by its owner, never implicitly renewed.
 
+## Status — 2026-12-24
+
+All four local tasks completed; see [verification and remaining gates](../reports/2026-12-24-companion-bridge.md). Two independent IPC slots bound the wait for synchronous Binder submissions to at most two seconds without pretending to interrupt remote work. Terminal records are held until native EOF and pipe closure. Explicit replacement must wait for actual shutdown. The Android path is compiled only. Neither Pi launch nor broker activation has changed in the app.
+
 ## Work
 
 1. In `runtime/provider-broker/` test a Unix-only client and catalog-backed explicit extension with the pinned CLI. Exercise non-ASCII split frames, errors, aborts, bad catalogs and unknown model IDs. Preserve the existing synthetic tests. Keep all real providers unavailable to the harness.
