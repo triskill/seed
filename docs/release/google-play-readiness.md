@@ -1,14 +1,14 @@
 # Google Play beta readiness — not cleared for publication
 
-Local preflight: **2026-12-23**. Package: **cz.trety.seed**. Intended first artifact:
+Local preflight updated: **2026-12-25**. Package: **cz.trety.seed**. Intended first artifact:
 one direct-native **arm64-v8a** runtime. This is a preparation assessment, not
 Google approval, legal advice, or a declaration that the app meets every policy.
 
 Start with the [short owner checklist](google-play-human-tasks.md),
 [earlier policy evidence](2026-10-12-policy-review.md),
 [preflight audit](../reports/2026-12-23-play-preflight.md) and
-[latest ARM64 build](../reports/2026-12-23-pi-rpc-package-resolution.md). The measured
-artifacts predate the inactive broker transport; rebuild before acceptance.
+[latest ARM64 build](../reports/2026-12-25-protected-guest-delivery.md). The measured
+artifacts contain the dormant provider, not a protected production runtime. Rebuild before acceptance.
 A successful `make release-check` checks packaging, not these publication gates.
 
 ## Current release gates
@@ -21,7 +21,7 @@ A successful `make release-check` checks packaging, not these publication gates.
 | AI-generated content | Central conversational generation likely falls within the AI policy. In-app reporting/flagging and harmful-content prevention need design/implementation; no coding-assistant exemption was established. | Product/policy decision and implementation |
 | Foreground service | `RuntimeService` uses time-limited `dataSync` without `onTimeout`. It cannot support indefinite hosting. Implement coordinated Stop/Start and assess `specialUse` with an accurate subtype, idle-hosting justification and Play review. | Engineering / owner declaration |
 | Native 16 KB support | Pinned Termux JNI and packaged native ELF pass scoped checks; the refreshed ARM64 scan found 158 aligned guest ELFs plus two foreign clipboard modules. True PRoot/guest/PTY behavior on 16 KB remains unverified. | Device/emulator acceptance |
-| Bundle delivery | Unsigned preflight AAB validated; bundletool estimated 150,202,758 bytes for one synthetic ARM64/API 36 device. Repeat on the final candidate and verify Play delivery, including the proposed companion. | Engineering / Console acceptance |
+| Bundle delivery | Unsigned preflight AAB validated; bundletool estimated 150,231,015 bytes for one synthetic ARM64/API 36 device. Repeat on the final candidate and verify Play delivery, including the proposed companion. | Engineering / Console acceptance |
 | Licensing | Owner confirmed GPLv3-only (`GPL-3.0-only`); project LICENSE/README and Python package metadata record it. Selected licenses ship in Settings. Remaining notices and exact corresponding-source obligations are unresolved. | Third-party/source delivery review |
 | Privacy / Data Safety | Automatic Android backup/transfer now disabled with explicit exclusions; OEM/device verification remains. Settings disclosures, first-send agreement and capability warnings are not a complete policy. Drafts still need developer identity, contacts, provider terms, verified flows and retention. Publish the final policy and expose it inside the app; do not use placeholder URLs. | Owner plus implementation |
 | Signing / account / testing | Upload-key custody, Play App Signing, account verification and track access require owner participation. | Owner |

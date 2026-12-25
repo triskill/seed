@@ -94,6 +94,20 @@ change on upgrade. Never force re-extraction: preserving Restore replaces runtim
 files outside its documented preservation boundary. No device upgrade has been
 verified by the offline image tests.
 
+## Dormant protected provider
+
+The guest contains only `runtime/provider-broker/package.json` and
+`src/{bridge.ts,client.mjs,provider.mjs,request.mjs}` under `/opt/seed/provider-broker`.
+The backend includes `seed_backend/protected_pi.py`. `--verify-payload` compares
+these files and the Python package initializer with the checkout, checks directory
+shape and traversal, rejects competing imports and requires empty mount points
+at `/run/seed-broker` and `/home/seed-protected`. Build a fresh guest after changes.
+This check covers the packaged files, not a mutable installation after launch.
+
+Neither the app nor its terminal selects this provider. The separate debug probe
+binds a private directory, not the socket inode, and uses a fresh Pi home.
+See [build measurements and device gates](reports/2026-12-25-protected-guest-delivery.md).
+
 ## Pi model catalog updates
 
 The image pins **Pi 0.84.2** and checks **Node >=22.19.0** before npm

@@ -10,6 +10,12 @@
 
 ---
 
+**Status:** [Verification and measurements](../reports/2026-12-25-protected-guest-delivery.md).
+Steps 1–2 and 3.1/3.3 completed for the host and compilation scope. Step 3.2
+requires separate Android authorization. A fixed socket cannot identify a previous
+same-UID caller reconnecting. Never accept guest handoff markers for real grants;
+require verified process ownership, earlier worker exit and native spending policy.
+
 ## Starting evidence and constraints
 
 - [Session ownership](../reports/2026-12-25-inference-ownership.md) is synthetic only. Each bridge currently creates and deletes a distinct directory. A process started with a bind of the first directory cannot be assumed to see a later one.

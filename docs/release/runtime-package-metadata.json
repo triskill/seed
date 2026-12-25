@@ -1,8 +1,8 @@
 {
   "scope": "Installed package metadata only; not a complete SBOM or license clearance. Vendored files/binaries and exact license texts require additional review. Includes manifests in examples where versioned.",
   "source": "android/app/src/main/assets/linux/rootfs.tar.gz",
-  "source_sha256": "6c13fda8b3efcd644b8321df0175e11292bb6c82f2e133658a2cc816d10c8fe0",
-  "source_size_bytes": 136758733,
+  "source_sha256": "564697a5be7d9872ee55c42b835537d9b935d398a5ad05f677e1a2e945231219",
+  "source_size_bytes": 136782729,
   "alpine": [
     {
       "name": "ada-libs",
@@ -421,9 +421,9 @@
     },
     {
       "name": "fastapi",
-      "version": "0.168.4",
+      "version": "0.168.5",
       "declared_license": "MIT",
-      "metadata_path": "usr/lib/python3.12/site-packages/fastapi-0.168.4.dist-info/METADATA"
+      "metadata_path": "usr/lib/python3.12/site-packages/fastapi-0.168.5.dist-info/METADATA"
     },
     {
       "name": "h11",

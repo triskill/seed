@@ -8,14 +8,16 @@ Python tests/static checks, Android JVM/debug lint, and tracked-HEAD secret scan
 remain intact. Run verification before merging a PR; optionally run `make verify`
 locally during development. Both CI and `make verify` use `make verify-android`
 for the app, runtime-contract, companion-bridge and credential-core JVM tests
-and debug lint, debug companion compilation, plus
+and debug lint, debug companion command tests and lint, plus
 credential-probe and disposable broker fixture lint, host loopback and
 [session/ledger retirement tests](reports/2026-12-25-inference-ownership.md)
-and compilation of synthetic Android tests. This neither installs a package nor
+and compilation of synthetic Android tests, including the [disposable mapping probe](reports/2026-12-25-protected-guest-delivery.md)
+with `-PfixtureGuest=true`. Source-only CI compilation does not need or verify a
+generated rootfs. This neither installs a package nor
 exercises Binder/pipe behavior on a device. The [pinned Pi exchange](../runtime/provider-broker/README.md)
 is opt-in (`make verify-pi-broker`), not part of CI: it requires a trusted
 extraction of the patched guest distribution. It exercises protected Python
-role launches with a synthetic peer, and host pipes and a real Unix socket with
+role launches and the mapping scripts with synthetic peers, and host pipes and a real Unix socket with
 the Kotlin broker. See [scope and limits](reports/2026-12-24-companion-bridge.md).
 
 To make successful checks mandatory for merge, configure GitHub branch protection

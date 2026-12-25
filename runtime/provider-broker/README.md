@@ -17,6 +17,10 @@ No install or keys. The harness checks both package versions and the three revie
 
 - `make verify-pi-broker` runs those tests and two opt-in JVM exchanges. The first runs `test/exchange.mjs`: adapter → anonymous pipe → Kotlin grant/schema checks → loopback SSE → NDJSON → pinned pi-ai text result. The second runs `test/bridge-cli.mjs`: actual CLI → Unix socket → `BridgeEngine` → host pipes → same Kotlin broker and synthetic upstream. The Unix test obtains its synthetic approval through the actual Kotlin session registry and grant ledger, checks one charge, then closes the session and checks that the approval disappeared. Neither test uses Android Binder.
 
+## Packaged subset and mapping
+
+The guest ships the package manifest and only `src/{bridge.ts,client.mjs,provider.mjs,request.mjs}`. No rejecting fixture, tests or preload. The host `test/mapping.py` runs the disposable Android fixture's shell, Python and Node scripts with translated paths and two synthetic Unix listeners separated by an absent socket. This tests the scripts, not PRoot translation. `-PfixtureGuest=true` adds the separate instrumentation scenario to the disposable client build. See [measurements and remaining gates](../../docs/reports/2026-12-25-protected-guest-delivery.md).
+
 ## Explicit companion bridge
 
 `src/bridge.ts` is separate from the rejecting fixture. It awaits one `SEED1 LIST` from `/run/seed-broker/bridge.sock` before registering `seed-broker`. Only the returned model IDs and limits are used. No default model, credential lookup by the transport, network fallback, retry or session renewal. `local-placeholder` only marks the provider available to Pi. The dormant Python profile uses dedicated Pi state, disables retries by RPC and checks the exact selected model, limits and thinking level before accepting sends. `test/roles.py` exercises these launches against a synthetic Unix peer with temporary guest paths, verifies control/middleman/worker tool sets without invoking a tool and rejects a changing catalog. These directories are not an isolation boundary against other processes of the same UID.

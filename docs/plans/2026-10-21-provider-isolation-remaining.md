@@ -19,8 +19,9 @@ review. Task 6 now has an [inactive transport implementation](../reports/2026-12
 The [disposable Android pair and pinned Pi fixtures](../reports/2026-12-24-broker-fixtures.md)
 now include the [companion bridge and protected launch](../reports/2026-12-24-companion-bridge.md).
 [Session ownership and read-only approvals](../reports/2026-12-25-inference-ownership.md)
-are implemented for synthetic tests. Next: package the extension and prove the
-private guest bind, including explicit session replacement while hosting continues.
+are implemented for synthetic tests. The [packaged provider and disposable probe](../reports/2026-12-25-protected-guest-delivery.md)
+are verified on host or compiled only. Prove the private guest bind and replacement
+on Android separately. Same-UID callers can reconnect; reaping old Pi workers is mandatory.
 Keep the endpoint unavailable. Actual runtime process ownership and verified
 service binding must coordinate with Phase 2. Cross-UID tests need separate approval.
 Earlier device commands and approvals below are historical, not permission to
@@ -128,10 +129,12 @@ For every code task: write regression tests, observe meaningful red, implement m
 
 ### Task 7: Broker-backed Pi provider
 
-**Partial — 2026-12-24:** The additive adapter has executed against the patched
+**Partial — 2026-12-25:** The additive adapter has executed against the patched
 0.84.2 CLI and pi-ai. `make verify-pi-broker` tests host pipe and Unix socket
 exchanges with the Kotlin broker and all three dormant Python roles against a
-synthetic peer. The Android listener and Binder client compile. Packaging, PRoot
+synthetic peer. The minimal package passed checks in the unsigned APK and AAB;
+its entry point is `src/bridge.ts`, not the rejecting `src/extension.ts` fixture.
+The Android listener, Binder client and private bind test compile. Real PRoot
 mapping, device execution and production control/selection remain outstanding.
 
 **Files:** create `runtime/provider-broker/{package.json,src/extension.ts,test/}`; modify `scripts/build-runtime.sh` and `backend/seed_backend/{orchestrator,pi_control,model_catalog,process_env}.py` with focused tests.

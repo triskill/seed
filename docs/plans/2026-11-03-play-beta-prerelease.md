@@ -10,9 +10,10 @@ exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
 **Next (2026-12-25):** Phase 1a [session ownership](../reports/2026-12-25-inference-ownership.md)
-passed host checks. Follow the [guest delivery plan](2026-12-25-protected-guest-delivery.md)
-to verify the extension, PRoot bind and socket replacement without restarting continuous hosting.
-Cross-UID device gates still require separate approval.
+and [guest delivery](../reports/2026-12-25-protected-guest-delivery.md) passed host checks.
+Implement [verified process-scoped binding](2026-12-25-verified-companion-binding.md) and previous-worker retirement. The
+[PRoot handoff](2026-12-25-protected-guest-delivery.md) and other cross-UID device
+gates still require separate approval.
 Phase 2 shutdown foundations can proceed independently of Play correspondence.
 Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
 is verified in a rebuilt guest, not on existing devices.
@@ -195,7 +196,9 @@ unavailable; no Settings/credential migration or protected runtime was activated
 - [x] Add a read-only approval transaction and native one-model session owner;
   verify ledger revocation and explicit replacement on host. Only disposable
   fixtures auto-approve, and only for a synthetic loopback upstream.
-- [ ] Package the adapter, verify PRoot directory mapping, compose the real
+- [x] Package only the dormant provider modules and verify the actual guest,
+  test stable directory lifetime and compile the disposable PRoot handoff probe.
+- [ ] Verify PRoot directory mapping and previous-worker exit, compose the real
   service binding and trusted user approval with cumulative budgets, and prove
   replacement, cancellation and no upstream credentials on device. Prior plan starts protected
   support with OpenRouter; do not silently remove other providers or claim their

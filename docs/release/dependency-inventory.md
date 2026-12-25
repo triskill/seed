@@ -1,6 +1,6 @@
 # Release dependency and provenance inventory
 
-Guest metadata refreshed 2026-12-23. **Not a complete SBOM, license determination or redistribution
+Guest metadata refreshed 2026-12-25. **Not a complete SBOM, license determination or redistribution
 clearance.** Original Seed code is GPL-3.0-only. Findings concern the locally generated
 ARM64 runtime and declared release dependencies; a different image needs a new
 inventory tied to its hashes.
@@ -14,8 +14,11 @@ products. Missing or ambiguous license fields are unresolved, not permissive gra
 The scan covers installed APK database, `*.dist-info/METADATA` and versioned
 `node_modules/**/package.json` entries; it excludes credential/user files.
 
-Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **136,758,733 bytes**,
-SHA-256 **6c13fda8b3efcd644b8321df0175e11292bb6c82f2e133658a2cc816d10c8fe0**.
+Source: `android/app/src/main/assets/linux/rootfs.tar.gz`, **136,782,729 bytes**,
+SHA-256 **564697a5be7d9872ee55c42b835537d9b935d398a5ad05f677e1a2e945231219**.
+The [protected guest build](../reports/2026-12-25-protected-guest-delivery.md)
+adds first-party Seed code outside `node_modules`; the npm count does not include
+it. FastAPI changed from 0.168.4 to 0.168.5 in the resolved Python inventory.
 The source is generated/ignored, not committed. Its APK counterpart is a raw TAR
 because AGP strips the source gzip wrapper. This hash does not identify future
 regenerated bundles or establish correspondence to a signed uploaded artifact.

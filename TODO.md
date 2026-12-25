@@ -18,7 +18,7 @@ release blockers below remain.
 
 ---
 
-## Google Play beta preparation — 2026-12-24
+## Google Play beta preparation — 2026-12-25
 
 `play-beta-prerelease` · **Hold upload, including Internal testing.** Internal is
 still the first intended track. Use the [phase plan](docs/plans/2026-11-03-play-beta-prerelease.md)
@@ -54,13 +54,16 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [x] [Inference session ownership](docs/reports/2026-12-25-inference-ownership.md):
   native approval lookup and revocation, explicit stop-before-replacement and
   synthetic registry → grant → Pi host exchange. Android checks compiled only.
-- [ ] **Next — Phase 1a:** [protected guest delivery](docs/plans/2026-12-25-protected-guest-delivery.md).
-  Package and integrity-check the fixed Pi extension in an isolated guest build.
-  Prove the private PRoot directory bind and session replacement without stale
-  grants or untrusted paths. No production activation or trusted-UID fallback.
-- [ ] Bind the inference owner to the companion runtime process, verify the remote
-  package and service, and require trusted approval with spending limits across
-  sessions. Prove process-tree exit before replacing the runtime.
+- [x] [Dormant guest package and mapping probe](docs/reports/2026-12-25-protected-guest-delivery.md):
+  verified the actual unsigned ARM64 payload and exercised extracted code with
+  host sockets. Compiled a disposable PRoot handoff test. No Android execution.
+- [ ] **Next — Phase 1a:** [verify the remote service and bind the inference owner](docs/plans/2026-12-25-verified-companion-binding.md)
+  to the companion runtime process. Prove previous workers have
+  exited before socket reuse; a Boolean or guest marker is not production proof.
+  Require trusted consent and cross-session spending limits. No trusted-UID fallback.
+- [ ] With separate approval, prove the private directory bind through PRoot,
+  stale-call rejection and two sessions without restarting the guest. Keep the
+  provider dormant until this and the production process boundary are verified.
 - [ ] With separate approval, run disposable cross-UID tests: identity, owner
   death, blocked pipes, reply failure and network cancellation. No personal-app
   instrumentation. Finish execution UID separation, durable migration and

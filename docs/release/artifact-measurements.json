@@ -1,16 +1,16 @@
 {
-  "review_date": "2026-12-23",
+  "review_date": "2026-12-25",
   "scope": "Unsigned local artifacts and synthetic ARM64/API36/420dpi/en device specification; not Google approval, signed release, installation or 16KB runtime acceptance.",
   "package": "cz.trety.seed",
   "target_sdk": 36,
   "min_sdk": 26,
   "aab": {
-    "bytes": 150411507,
-    "sha256": "4290d5861825c59cfd8f4f1e9192e03fdfa83bae696f17df952f70c8c029621f"
+    "bytes": 150444284,
+    "sha256": "82a192017d4c4544ef081babe6c4683cf70b53e3ae962db87fc8461963632ae5"
   },
   "unsigned_apk": {
-    "bytes": 410943388,
-    "sha256": "11c4818ffe822d1f1b89b9b7111d9d80fb3d65b28ef2e683f5d1d15ad044087d"
+    "bytes": 411012904,
+    "sha256": "057d190c22cf7cef0c66dab4f686ef6d3c29c7d5b98f8a52492f22dd05ca7c84"
   },
   "bundletool": {
     "version": "1.18.3",
@@ -28,14 +28,14 @@
       "screenDensity": 420,
       "sdkVersion": 36
     },
-    "estimated_download_bytes_min": 150202758,
-    "estimated_download_bytes_max": 150202758,
+    "estimated_download_bytes_min": 150231015,
+    "estimated_download_bytes_max": 150231015,
     "delivered_assets": [
       {
         "split": "splits/base-master.apk",
         "asset": "assets/linux/rootfs.tar",
         "compression": 0,
-        "bytes": 396879360
+        "bytes": 396939264
       },
       {
         "split": "splits/base-master.apk",
@@ -47,17 +47,17 @@
   },
   "artifact_inventory": {
     "ok": true,
-    "artifact_bytes": 150411507,
+    "artifact_bytes": 150444284,
     "format": "AAB",
     "expected_abi": "arm64-v8a",
     "abis": [
       "arm64-v8a"
     ],
     "rootfs": {
-      "bytes": 396879360,
-      "compressed_bytes": 136634832,
+      "bytes": 396939264,
+      "compressed_bytes": 136657997,
       "compression_method": 8,
-      "compression_ratio": 2.9046719214321572
+      "compression_ratio": 2.904617898065636
     },
     "runtime_metadata": {
       "bytes": 160,
@@ -226,6 +226,6 @@
     },
     "aar_sha256": "51bf5ea4c80895ca96634cf3cd2ae3e94fd584af9ff98a550337792560758a00"
   },
-  "supersedes": "Initial unsigned preflight at a3e9a74; see docs/reports/2026-12-23-pi-rpc-package-resolution.md",
-  "build_id": "20261223T131243Z-10f8bb48"
+  "supersedes": "Managed RPC build 20261223T131243Z-10f8bb48; see docs/reports/2026-12-25-protected-guest-delivery.md",
+  "build_id": "20261225T174154Z-60ffc531"
 }
