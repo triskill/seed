@@ -133,8 +133,9 @@ def test_chat_ws_forwards_user_message_to_middle_man(chat_client):
 
     with client.websocket_connect("/chat") as ws:
         ws.send_text(json.dumps({"type": "user_message", "text": "hello pi"}))
+        # send_text only queues a frame. Exiting TestClient's context cancels the handler.
+        assert _wait_for_file(mm_log), f"middleman log not written: {mm_log}"
 
-    assert _wait_for_file(mm_log), f"middleman log not written: {mm_log}"
     contents = mm_log.read_text()
     assert "hello pi" in contents
 
@@ -152,6 +153,9 @@ def test_chat_ws_does_not_forward_to_worker(chat_client):
 
     with client.websocket_connect("/chat") as ws:
         ws.send_text(json.dumps({"type": "user_message", "text": "hi worker"}))
+        # A dropped message must not count as successful worker isolation.
+        assert _wait_for_file(chat_client["mm_log"])
+        assert "hi worker" in chat_client["mm_log"].read_text()
 
     # Wait a short window for the middleman to process (the worker
     # would receive it later in 3.4 via dispatch JSON). If 3.4
