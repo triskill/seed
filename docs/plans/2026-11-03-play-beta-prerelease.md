@@ -9,9 +9,10 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next (2026-12-25):** Phase 1a [session ownership](../reports/2026-12-25-inference-ownership.md)
+**Next (2026-12-26):** Phase 1a [session ownership](../reports/2026-12-25-inference-ownership.md)
 and [guest delivery](../reports/2026-12-25-protected-guest-delivery.md) passed host checks.
-Implement [verified process-scoped binding](2026-12-25-verified-companion-binding.md) and previous-worker retirement. The
+[Verified binding](../reports/2026-12-26-verified-companion-binding.md) is disposable-only.
+Implement [previous-worker retirement](2026-12-26-inference-worker-retirement.md). The
 [PRoot handoff](2026-12-25-protected-guest-delivery.md) and other cross-UID device
 gates still require separate approval.
 Phase 2 shutdown foundations can proceed independently of Play correspondence.
@@ -198,6 +199,8 @@ unavailable; no Settings/credential migration or protected runtime was activated
   fixtures auto-approve, and only for a synthetic loopback upstream.
 - [x] Package only the dormant provider modules and verify the actual guest,
   test stable directory lifetime and compile the disposable PRoot handoff probe.
+- [x] Verify installed identities, callback races and session publication on the
+  host and compile the managed disposable binding. No production service activation.
 - [ ] Verify PRoot directory mapping and previous-worker exit, compose the real
   service binding and trusted user approval with cumulative budgets, and prove
   replacement, cancellation and no upstream credentials on device. Prior plan starts protected

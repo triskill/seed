@@ -10,6 +10,12 @@
 
 ---
 
+**Status — 2026-12-26:** [Implementation and verification](../reports/2026-12-26-verified-companion-binding.md)
+complete for disposable host tests and Android assembly only. Device behavior,
+production binding and [actual worker retirement](2026-12-26-inference-worker-retirement.md)
+remain open. Identity is verified at the installed service boundary; the service
+is trusted to supply its own endpoint.
+
 ## Limits and inputs
 
 [Guest delivery](../reports/2026-12-25-protected-guest-delivery.md) does not prove

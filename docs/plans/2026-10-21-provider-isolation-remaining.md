@@ -10,7 +10,7 @@
 
 ---
 
-## Current handoff — 2026-12-25
+## Current handoff — 2026-12-26
 
 Use [prerelease Phase 1a](2026-11-03-play-beta-prerelease.md#phase-1a--finish-provider-credential-isolation-without-limiting-agents)
 for the current release gates. The [broker checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
@@ -22,8 +22,10 @@ now include the [companion bridge and protected launch](../reports/2026-12-24-co
 are implemented for synthetic tests. The [packaged provider and disposable probe](../reports/2026-12-25-protected-guest-delivery.md)
 are verified on host or compiled only. Prove the private guest bind and replacement
 on Android separately. Same-UID callers can reconnect; reaping old Pi workers is mandatory.
-Keep the endpoint unavailable. Actual runtime process ownership and verified
-service binding must coordinate with Phase 2. Cross-UID tests need separate approval.
+[Verified service binding](../reports/2026-12-26-verified-companion-binding.md) now
+covers disposable fixtures only. Keep the production endpoint unavailable.
+[Worker retirement](2026-12-26-inference-worker-retirement.md) and actual runtime
+process ownership must coordinate with Phase 2. Cross-UID tests need separate approval.
 Earlier device commands and approvals below are historical, not permission to
 use devices, personal credentials or paid inference now.
 

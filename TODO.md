@@ -18,7 +18,7 @@ release blockers below remain.
 
 ---
 
-## Google Play beta preparation — 2026-12-25
+## Google Play beta preparation — 2026-12-26
 
 `play-beta-prerelease` · **Hold upload, including Internal testing.** Internal is
 still the first intended track. Use the [phase plan](docs/plans/2026-11-03-play-beta-prerelease.md)
@@ -57,10 +57,14 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [x] [Dormant guest package and mapping probe](docs/reports/2026-12-25-protected-guest-delivery.md):
   verified the actual unsigned ARM64 payload and exercised extracted code with
   host sockets. Compiled a disposable PRoot handoff test. No Android execution.
-- [ ] **Next — Phase 1a:** [verify the remote service and bind the inference owner](docs/plans/2026-12-25-verified-companion-binding.md)
-  to the companion runtime process. Prove previous workers have
-  exited before socket reuse; a Boolean or guest marker is not production proof.
-  Require trusted consent and cross-session spending limits. No trusted-UID fallback.
+- [x] [Verified disposable service binding](docs/reports/2026-12-26-verified-companion-binding.md):
+  fixed component and signer checks, process-wide registration, explicit session
+  publication and fail-closed retirement. Host tests and Android compilation only.
+- [ ] **Next — Phase 1a:** [own inference workers and prove their retirement](docs/plans/2026-12-26-inference-worker-retirement.md)
+  before socket reuse. A Boolean or guest marker is not production proof. Keep
+  Linux hosting independent of inference. No trusted-UID fallback.
+- [ ] Implement production binding, trusted consent and cross-session spending
+  limits. Account for all callers in the companion UID, not only known Pi workers.
 - [ ] With separate approval, prove the private directory bind through PRoot,
   stale-call rejection and two sessions without restarting the guest. Keep the
   provider dormant until this and the production process boundary are verified.

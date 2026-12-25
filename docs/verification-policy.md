@@ -10,7 +10,8 @@ locally during development. Both CI and `make verify` use `make verify-android`
 for the app, runtime-contract, companion-bridge and credential-core JVM tests
 and debug lint, debug companion command tests and lint, plus
 credential-probe and disposable broker fixture lint, host loopback and
-[session/ledger retirement tests](reports/2026-12-25-inference-ownership.md)
+[session/ledger retirement tests](reports/2026-12-25-inference-ownership.md),
+[service identity and binding race tests](reports/2026-12-26-verified-companion-binding.md)
 and compilation of synthetic Android tests, including the [disposable mapping probe](reports/2026-12-25-protected-guest-delivery.md)
 with `-PfixtureGuest=true`. Source-only CI compilation does not need or verify a
 generated rootfs. This neither installs a package nor
