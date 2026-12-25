@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.*
+import cz.trety.seed.bridge.CompanionSessionOwner
 import cz.trety.seed.bridge.FixtureBinding
 import android.system.Os
 import android.system.OsConstants.*
@@ -19,6 +20,12 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+
+/** Test-only compatibility with the current owner API. These fixed probes never
+ * launch managed inference workers. The constant describes that empty set, not
+ * evidence of process exit. Never derive it from a guest path, marker or PID. */
+internal fun CompanionSessionOwner.restartFixedProbeWithoutManagedWorkers() =
+    checkNotNull(start(5000, previousWorkersStopped = true))
 
 /** Install only with the disposable server. Never targets Seed or its real companion. */
 class BrokerPairTest {
@@ -171,10 +178,12 @@ class BrokerPairTest {
         fun generation(generation: Int) {
             try {
                 if (generation > 0) assertNull(owner.start(100))
-                // No guest workers in this disposable fixture.
-                val path = checkNotNull(owner.start(5000, previousWorkersStopped = generation > 0)).path
+                // Only direct LocalSocket exchanges; there is no guest or managed worker.
+                val path = if (generation == 0) checkNotNull(owner.start(5000)).path
+                    else owner.restartFixedProbeWithoutManagedWorkers().path
                 assertEquals(endpoint.path, path)
                 assertNull(owner.start(100))
+                assertNull(owner.start(100, previousWorkersStopped = true))
                 assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange(path, "SEED1 LIST\n"))
                 val body = """{"messages":[{"role":"user","content":"hello"}]}"""
                 assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",

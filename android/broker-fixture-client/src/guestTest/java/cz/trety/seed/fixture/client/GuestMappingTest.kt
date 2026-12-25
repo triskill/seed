@@ -12,7 +12,8 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-/** Opt-in disposable instrumentation only. No command, path or credentials from the caller. */
+/** Fixed Python/Node callers in one shell, not a managed-worker retirement test.
+ * No command, path or credentials from the caller. */
 class GuestMappingTest {
     @Test fun oneGuestSeesBothSessionsAndTheGap() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -38,19 +39,23 @@ class GuestMappingTest {
                 var phase = "first"
                 val output = runner.run(guest.prefix + listOf("/bin/sh", "/home/seed-protected/mapping.sh"),
                     guest.environment, 90_000) {
+                    // Markers only pace the fixed scripts. Neither marker retires the
+                    // native runner or authorizes another session by itself.
                     if (phase != "second" && File(guest.home, "$phase.done").isFile) {
+                        check(!runner.safeToDelete)
+                        check(owner.start(100) == null)
                         if (phase == "first") {
                             check(owner.stop(5000) && !endpoint.exists())
                         } else {
-                            // Only the two fixed foreground programs can call the broker here.
-                            // Their shell has waited for both. Never trust a marker from arbitrary code.
-                            check(owner.start(5000, previousWorkersStopped = true) == endpoint)
+                            check(owner.directory.isDirectory && !endpoint.exists())
+                            check(owner.restartFixedProbeWithoutManagedWorkers() == endpoint)
                         }
                         check(File(guest.home, "$phase.resume").createNewFile())
                         phase = if (phase == "first") "gap" else "second"
                     }
                 }
                 check(phase == "second" && File(guest.home, "second.done").isFile && output.trim() == "MAPPING_OK")
+                check(runner.safeToDelete)
             }
         } finally {
             // Never follow guest symlinks or remove a runtime while process cleanup is uncertain.
