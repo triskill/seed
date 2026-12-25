@@ -8,6 +8,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "cz.trety.seed.fixture.server"
+        versionCode = 1
         minSdk = 30
         targetSdk = 36
     }

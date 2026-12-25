@@ -21,25 +21,29 @@ class AndroidCallerIdentity(private val context: Context, private val approvedPa
             policy.accepts(uid, pm.getApplicationInfo(approvedPackage, 0).uid,
                 pm.getPackagesForUid(uid)?.toSet(),
                 context.checkPermission(permission, pid, uid) == PackageManager.PERMISSION_GRANTED,
-                compatibleSigners(pm))
+                compatibleInstalledSigners(pm, context.packageName, approvedPackage))
         } catch (_: PackageManager.NameNotFoundException) { false }
         if (!accepted) throw SecurityException("IPC caller denied")
         return uid
     }
-    @Suppress("DEPRECATION")
-    private fun compatibleSigners(pm: PackageManager): Boolean {
-        val local = context.packageName
-        if (Build.VERSION.SDK_INT < 28) return pm.checkSignatures(local, approvedPackage) == PackageManager.SIGNATURE_MATCH
-        val own = pm.getPackageInfo(local, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return false
-        val peer = pm.getPackageInfo(approvedPackage, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return false
-        val ownCurrent = own.apkContentsSigners ?: return false
-        val peerCurrent = peer.apkContentsSigners ?: return false
-        if (ownCurrent.isEmpty() || peerCurrent.isEmpty()) return false
-        // Multi-signer packages cannot rotate: require exact current signer sets.
-        if (own.hasMultipleSigners() || peer.hasMultipleSigners()) return ownCurrent.toSet() == peerCurrent.toSet()
-        // hasSigningCertificate verifies installed signing history, including platform-verified rotation.
-        // Require one current signer to be in the other's lineage, not just a common old ancestor.
-        return pm.hasSigningCertificate(approvedPackage, ownCurrent.single().toByteArray(), PackageManager.CERT_INPUT_RAW_X509) ||
-            pm.hasSigningCertificate(local, peerCurrent.single().toByteArray(), PackageManager.CERT_INPUT_RAW_X509)
+}
+
+/** Read fresh installed identities in both directions. Never compare only historic ancestors. */
+@Suppress("DEPRECATION")
+fun compatibleInstalledSigners(pm: PackageManager, local: String, peer: String): Boolean {
+    if (Build.VERSION.SDK_INT < 28) return pm.checkSignatures(local, peer) == PackageManager.SIGNATURE_MATCH
+    val ownInfo = pm.getPackageInfo(local, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return false
+    val peerInfo = pm.getPackageInfo(peer, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return false
+    val own = ownInfo.apkContentsSigners?.toSet() ?: return false
+    val remote = peerInfo.apkContentsSigners?.toSet() ?: return false
+    if (ownInfo.hasMultipleSigners() != (own.size > 1) || peerInfo.hasMultipleSigners() != (remote.size > 1)) return false
+    return compatibleCurrentSigners(own, remote) { checkLocal, candidate ->
+        pm.hasSigningCertificate(if (checkLocal) local else peer, candidate.toByteArray(), PackageManager.CERT_INPUT_RAW_X509)
     }
+}
+
+internal fun <T> compatibleCurrentSigners(own: Set<T>, peer: Set<T>, inLineage: (Boolean, T) -> Boolean): Boolean {
+    if (own.isEmpty() || peer.isEmpty()) return false
+    if (own.size > 1 || peer.size > 1) return own == peer
+    return inLineage(false, own.single()) || inLineage(true, peer.single())
 }
