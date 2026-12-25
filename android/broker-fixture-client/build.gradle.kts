@@ -22,6 +22,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "cz.trety.seed.fixture.client"
+        versionCode = 1
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

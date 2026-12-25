@@ -12,7 +12,7 @@ class BrokerService : Service() {
     private lateinit var endpoint: ProviderInferenceEndpoint
     override fun onCreate() {
         super.onCreate()
-        val identity = AndroidCallerIdentity(this, "cz.trety.seed.fixture.client", "$packageName.INFER")
+        val identity = AndroidCallerIdentity(this, "cz.trety.seed.fixture.client", "$packageName.INFER", expectedVersion = 1)
         endpoint = ProviderInferenceEndpoint.withTransport(identity::verify, ::FixtureHandler)
     }
     override fun onBind(intent: Intent): IBinder = endpoint

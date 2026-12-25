@@ -5,23 +5,30 @@ import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Build
 
-class CallerPolicy(private val approvedPackage: String) {
-    fun accepts(callingUid: Int, installedUid: Int, packages: Set<String>?, permission: Boolean, signer: Boolean) =
-        callingUid == installedUid && packages == setOf(approvedPackage) && permission && signer
+class CallerPolicy(private val approvedPackage: String, private val expectedVersion: Long? = null) {
+    fun accepts(callingUid: Int, installedUid: Int, packages: Set<String>?, permission: Boolean, signer: Boolean,
+        sharedUserId: String? = null, version: Long? = null) =
+        callingUid == installedUid && packages == setOf(approvedPackage) && permission && signer &&
+            sharedUserId == null && (expectedVersion == null || version == expectedVersion)
 }
 
 /** Server-configured package and permission, never values from a request. Do not cache identity. */
-class AndroidCallerIdentity(private val context: Context, private val approvedPackage: String, private val permission: String) {
-    private val policy = CallerPolicy(approvedPackage)
+class AndroidCallerIdentity(private val context: Context, private val approvedPackage: String,
+    private val permission: String, expectedVersion: Long? = null) {
+    private val policy = CallerPolicy(approvedPackage, expectedVersion)
+    @Suppress("DEPRECATION")
     fun verify(): Int {
         val uid = Binder.getCallingUid()
         val pid = Binder.getCallingPid()
         val pm = context.packageManager
         val accepted = try {
-            policy.accepts(uid, pm.getApplicationInfo(approvedPackage, 0).uid,
+            // Package visibility can hide a sibling sharing the approved package's UID.
+            val installed = pm.getPackageInfo(approvedPackage, 0)
+            val version = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+            policy.accepts(uid, installed.applicationInfo?.uid ?: -1,
                 pm.getPackagesForUid(uid)?.toSet(),
                 context.checkPermission(permission, pid, uid) == PackageManager.PERMISSION_GRANTED,
-                compatibleInstalledSigners(pm, context.packageName, approvedPackage))
+                compatibleInstalledSigners(pm, context.packageName, approvedPackage), installed.sharedUserId, version)
         } catch (_: PackageManager.NameNotFoundException) { false }
         if (!accepted) throw SecurityException("IPC caller denied")
         return uid
