@@ -150,7 +150,8 @@ BROKER = 'opt/seed/provider-broker/'
 BACKEND = 'home/seed/backend/seed_backend/'
 PROTECTED_FILES = {BROKER + name: REPO / 'runtime/provider-broker' / name for name in (
     'package.json', 'src/bridge.ts', 'src/client.mjs', 'src/provider.mjs', 'src/request.mjs')}
-PROTECTED_FILES[BACKEND + 'protected_pi.py'] = REPO / 'backend/seed_backend/protected_pi.py'
+for module in ('protected_pi.py', '__init__.py'):
+    PROTECTED_FILES[BACKEND + module] = REPO / 'backend/seed_backend' / module
 # No fixture modules, alternate import roots, preloaded state or live socket in the image.
 PRIVATE_TREES = ('opt/seed/', 'run/seed-broker/', 'home/seed-protected/')
 PROTECTED_DIRS = {str(parent) for path in [*PROTECTED_FILES, 'run/seed-broker/_', 'home/seed-protected/_']
@@ -182,6 +183,7 @@ def verify_guest(stream, abi):
             if name not in required:
                 if (name.startswith(PRIVATE_TREES) or name == BACKEND + 'protected_pi' or
                         name.startswith((BACKEND + 'protected_pi/', BACKEND + 'protected_pi.',
+                                         BACKEND + '__init__.', BACKEND + '__pycache__/__init__.',
                                          BACKEND + '__pycache__/protected_pi.')) or
                         (name == BACKEND + '__pycache__' and not entry.isdir())):
                     raise ValueError('unexpected protected guest content')
@@ -190,7 +192,7 @@ def verify_guest(stream, abi):
                 raise ValueError('duplicate guest entry')
             seen.add(name)
             if name in PROTECTED_DIRS:
-                if not entry.isdir() or entry.size != 0:
+                if not entry.isdir() or entry.size != 0 or not entry.mode & stat.S_IXUSR:
                     raise ValueError('invalid protected directory')
                 continue
             if name in GUEST_LINKS:

@@ -26,7 +26,8 @@ BROKER = 'opt/seed/provider-broker/'
 BACKEND = 'home/seed/backend/seed_backend/'
 PROTECTED = {BROKER + name: (ROOT / 'runtime/provider-broker' / name).read_bytes() for name in (
     'package.json', 'src/bridge.ts', 'src/client.mjs', 'src/provider.mjs', 'src/request.mjs')}
-PROTECTED[BACKEND + 'protected_pi.py'] = (ROOT / 'backend/seed_backend/protected_pi.py').read_bytes()
+for module in ('protected_pi.py', '__init__.py'):
+    PROTECTED[BACKEND + module] = (ROOT / 'backend/seed_backend' / module).read_bytes()
 DIRECTORIES = ['opt', 'opt/seed', BROKER.rstrip('/'), BROKER + 'src', 'home', 'home/seed', 'home/seed/backend',
                BACKEND.rstrip('/'), 'run', 'run/seed-broker', 'home/seed-protected']
 
@@ -58,7 +59,7 @@ class PayloadTests(unittest.TestCase):
                 if directory not in (missing, link, hardlink):
                     info = tarfile.TarInfo(directory)
                     info.type = tarfile.DIRTYPE
-                    info.mode = 0o755
+                    info.mode = 0o644 if directory == nonexec else 0o755
                     archive.addfile(info)
             if link:
                 addlink(link)
@@ -121,7 +122,7 @@ class PayloadTests(unittest.TestCase):
 
     def test_protected_ancestors_and_mount_points_are_real_directories(self):
         for name in DIRECTORIES:
-            for field in ('missing', 'link', 'hardlink', 'late_link'):
+            for field in ('missing', 'link', 'hardlink', 'late_link', 'nonexec'):
                 with self.subTest(name=name, field=field):
                     self.assertFalse(self.package(**{field: name})['ok'])
 
@@ -130,7 +131,8 @@ class PayloadTests(unittest.TestCase):
                      BROKER + 'src/bridge.ts/extra', 'opt/seed/node_modules/extra', 'run/seed-broker/bridge.sock',
                      'home/seed-protected/.pi/agent/auth.json', BACKEND + 'protected_pi/__init__.py',
                      BACKEND + 'protected_pi.pyc', BACKEND + 'protected_pi.cpython-312-aarch64-linux-musl.so',
-                     BACKEND + '__pycache__/protected_pi.cpython-312.pyc']:
+                     BACKEND + '__pycache__/protected_pi.cpython-312.pyc', BACKEND + '__init__.so',
+                     BACKEND + '__init__.pyc', BACKEND + '__pycache__/__init__.cpython-312.pyc']:
             with self.subTest(name=name):
                 self.assertFalse(self.package(extra=name)['ok'])
 
