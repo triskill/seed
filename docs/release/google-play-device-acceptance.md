@@ -26,6 +26,7 @@ chat content, photos, coordinates or tester identities.
 | Managed Pi startup/reload with synthetic missing npm/Git packages: no implicit installs on fresh, updated or restored guest; no settings loss |  |  | Record active guest ID and Pi hashes; retained old guests may be unpatched |
 | Trusted and execution packages have distinct UIDs and expected signers; missing/incompatible companion fails closed; synthetic credentials stay outside guest |  |  | **Pending protected cutover** |
 | Broker rejects wrong caller/expired authority; cancellation, consumer loss and owner death stop blocked IO without leaking descriptors or secrets |  |  | Requires prior [isolated cross-UID tests](../reports/2026-12-24-broker-fixtures.md) |
+| [Approval lookup](../reports/2026-12-25-inference-ownership.md) rejects malformed calls and forwarded isolated UID even with a valid session ID; repeated reads do not renew; no reuse of prior grant after death, Stop or restart |  |  | Verify disposable pair first; automatic synthetic approvals must not ship |
 | [Companion socket](../reports/2026-12-24-companion-bridge.md) works through private PRoot bind; wrong UID, changed catalog, stalled Binder, expired grants and stale sockets fail closed; replacement waits for shutdown |  |  | Disposable fixtures first, then verify packaged adapter and roles |
 | Provider setup with **test key**; chat produces a response and generates/edits local app |  |  |  |
 | App WebView shows generated app; terminal opens/executes; rotation and process recreation |  |  |  |

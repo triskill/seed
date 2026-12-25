@@ -51,10 +51,16 @@ for dependencies, [readiness](docs/release/google-play-readiness.md) for gates a
 - [x] [Dormant companion bridge and protected launch](docs/reports/2026-12-24-companion-bridge.md):
   real Pi CLI → host Unix socket → Kotlin broker → synthetic loopback; separate
   protected role checks. Compiled the Android socket/Binder test, did not run it.
-- [ ] **Next — Phase 1a:** define companion process/session ownership. Prove native
-  grant provisioning, revocation and explicit replacement after shutdown with
-  synthetic data. Package the extension and verify the private PRoot directory
-  bind in isolation. Keep production inactive; no trusted-UID fallback.
+- [x] [Inference session ownership](docs/reports/2026-12-25-inference-ownership.md):
+  native approval lookup and revocation, explicit stop-before-replacement and
+  synthetic registry → grant → Pi host exchange. Android checks compiled only.
+- [ ] **Next — Phase 1a:** [protected guest delivery](docs/plans/2026-12-25-protected-guest-delivery.md).
+  Package and integrity-check the fixed Pi extension in an isolated guest build.
+  Prove the private PRoot directory bind and session replacement without stale
+  grants or untrusted paths. No production activation or trusted-UID fallback.
+- [ ] Bind the inference owner to the companion runtime process, verify the remote
+  package and service, and require trusted approval with spending limits across
+  sessions. Prove process-tree exit before replacing the runtime.
 - [ ] With separate approval, run disposable cross-UID tests: identity, owner
   death, blocked pipes, reply failure and network cancellation. No personal-app
   instrumentation. Finish execution UID separation, durable migration and

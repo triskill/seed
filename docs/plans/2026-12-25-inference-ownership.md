@@ -10,6 +10,8 @@
 
 ---
 
+**Local status:** Implemented and reviewed; see [verification and open gates](../reports/2026-12-25-inference-ownership.md). This is inference session ownership, not ownership of the running Linux process tree. No cross-UID device run or trusted consent flow is claimed.
+
 ### 1. Authenticated delivery
 
 - Test `android/runtime-contract/src/test/java/cz/trety/seed/ipc/ContractTest.kt` with deterministic clocks: no approval by default; wrong UID, wrong session, expired, oversized and repeated attachment denied; death, close, expiry and shutdown revoke exactly once. Run `cd android && ./gradlew :runtime-contract:testDebugUnitTest` before and after.

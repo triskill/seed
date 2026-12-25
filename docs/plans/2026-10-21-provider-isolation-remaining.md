@@ -10,7 +10,7 @@
 
 ---
 
-## Current handoff — 2026-12-24
+## Current handoff — 2026-12-25
 
 Use [prerelease Phase 1a](2026-11-03-play-beta-prerelease.md#phase-1a--finish-provider-credential-isolation-without-limiting-agents)
 for the current release gates. The [broker checkpoint](../reports/2026-11-04-prerelease-broker-checkpoint.md)
@@ -18,9 +18,11 @@ addresses number precision and terminal SSE completion after the original Task 6
 review. Task 6 now has an [inactive transport implementation](../reports/2026-12-23-broker-transport.md).
 The [disposable Android pair and pinned Pi fixtures](../reports/2026-12-24-broker-fixtures.md)
 now include the [companion bridge and protected launch](../reports/2026-12-24-companion-bridge.md).
-Next: companion process ownership, authenticated grant delivery, explicit session
-replacement and guest packaging/binds. Keep the endpoint unavailable. Coordinate
-companion lifetime with Phase 2. Cross-UID tests need separate approval.
+[Session ownership and read-only approvals](../reports/2026-12-25-inference-ownership.md)
+are implemented for synthetic tests. Next: package the extension and prove the
+private guest bind, including explicit session replacement while hosting continues.
+Keep the endpoint unavailable. Actual runtime process ownership and verified
+service binding must coordinate with Phase 2. Cross-UID tests need separate approval.
 Earlier device commands and approvals below are historical, not permission to
 use devices, personal credentials or paid inference now.
 

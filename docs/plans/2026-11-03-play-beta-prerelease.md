@@ -9,9 +9,9 @@ complete at `a3e9a74`; **hold upload**. Internal testing first; no Play account
 exists. Keep unrestricted agents, continuous hosting and `GPL-3.0-only`.
 Protected credentials are required but not deployed.
 
-**Next (2026-12-24):** Phase 1a [companion bridge and protected roles](../reports/2026-12-24-companion-bridge.md)
-passed host checks. Define companion process ownership, trusted grant delivery,
-session retirement/replacement and guest bind and packaging checks.
+**Next (2026-12-25):** Phase 1a [session ownership](../reports/2026-12-25-inference-ownership.md)
+passed host checks. Follow the [guest delivery plan](2026-12-25-protected-guest-delivery.md)
+to verify the extension, PRoot bind and socket replacement without restarting continuous hosting.
 Cross-UID device gates still require separate approval.
 Phase 2 shutdown foundations can proceed independently of Play correspondence.
 Agree on companion process ownership before wiring Stop. The [managed Pi change](../reports/2026-12-23-pi-rpc-package-resolution.md)
@@ -192,9 +192,12 @@ unavailable; no Settings/credential migration or protected runtime was activated
 - [x] Implement the dormant socket bridge, bounded relay, synthetic catalog and
   protected Pi role launch. Test the real CLI through Kotlin on the host and
   compile the disposable client socket/Binder test. No production activation.
-- [ ] Package the adapter, verify PRoot directory mapping, compose authenticated
-  public metadata and grant delivery, and prove session replacement, cancellation
-  and no upstream credentials in catalog or launch paths. Prior plan starts protected
+- [x] Add a read-only approval transaction and native one-model session owner;
+  verify ledger revocation and explicit replacement on host. Only disposable
+  fixtures auto-approve, and only for a synthetic loopback upstream.
+- [ ] Package the adapter, verify PRoot directory mapping, compose the real
+  service binding and trusted user approval with cumulative budgets, and prove
+  replacement, cancellation and no upstream credentials on device. Prior plan starts protected
   support with OpenRouter; do not silently remove other providers or claim their
   keys are protected. Confirm final provider scope before product cutover.
 - [ ] Move **all** backend/Python/Pi/terminal/generated-app execution to the companion

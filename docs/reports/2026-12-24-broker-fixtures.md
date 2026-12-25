@@ -44,8 +44,9 @@ were inspected with `apkanalyzer`; no APK was installed or run on a device.
   the expected package/UID/permission/signer on each IPC entry and alone requests
   Internet access. The service uses the same broker handler and private pipes as
   the inactive app composition, **not** the app's production caller or credentials.
-  The server resolves a fixed test alias to a bounded, session-specific grant.
-  Only this fixture creates synthetic grants automatically.
+  At this checkpoint the server resolved a fixed test alias to a bounded grant.
+  [Native approval delivery](2026-12-25-inference-ownership.md) subsequently
+  removed the alias. Only this fixture creates synthetic grants automatically.
 - `cz.trety.seed.fixture.client` requests the fixture permission, not Internet.
   Private helper services run in `:owner` and an isolated `:untrusted` process.
   `cz.trety.seed.fixture.client.test` targets only that disposable client.
