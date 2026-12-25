@@ -43,12 +43,13 @@ class GuestMappingTest {
                     // native runner or authorizes another session by itself.
                     if (phase != "second" && File(guest.home, "$phase.done").isFile) {
                         check(!runner.safeToDelete)
+                        if (phase == "first") check(owner.stop(5000) && !endpoint.exists())
+                        // Both denials must be observed with no current session.
+                        check(owner.directory.isDirectory && !endpoint.exists())
                         check(owner.start(100) == null)
-                        if (phase == "first") {
-                            check(owner.stop(5000) && !endpoint.exists())
-                        } else {
-                            check(owner.directory.isDirectory && !endpoint.exists())
-                            check(owner.restartFixedProbeWithoutManagedWorkers() == endpoint)
+                        if (phase == "gap") {
+                            val restarted = checkNotNull(owner.restartFixedProbeWithoutManagedWorkers())
+                            check(restarted == endpoint)
                         }
                         check(File(guest.home, "$phase.resume").createNewFile())
                         phase = if (phase == "first") "gap" else "second"

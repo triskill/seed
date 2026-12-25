@@ -23,9 +23,11 @@ import java.util.concurrent.TimeUnit
 
 /** Test-only compatibility with the current owner API. These fixed probes never
  * launch managed inference workers. The constant describes that empty set, not
- * evidence of process exit. Never derive it from a guest path, marker or PID. */
-internal fun CompanionSessionOwner.restartFixedProbeWithoutManagedWorkers() =
-    checkNotNull(start(5000, previousWorkersStopped = true))
+ * evidence of process exit. Never derive it from a guest path, marker or PID.
+ * When Task 2 lands, replace this call with an empty, sealed and confirmed
+ * worker generation. The probe must never mint a retirement receipt. */
+internal fun CompanionSessionOwner.restartFixedProbeWithoutManagedWorkers(timeoutMillis: Long = 5000) =
+    start(timeoutMillis, previousWorkersStopped = true)
 
 /** Install only with the disposable server. Never targets Seed or its real companion. */
 class BrokerPairTest {
@@ -79,7 +81,7 @@ class BrokerPairTest {
         assertTrue(binding.stop(5000))
         assertFalse(binding.connect(5000))
         assertThrows(IllegalStateException::class.java) { binding.owner }
-        assertNull(owner.start(1000, previousWorkersStopped = true))
+        assertNull(owner.restartFixedProbeWithoutManagedWorkers(1000))
         assertTrue(owner.directory.isDirectory)
     }
 
@@ -90,7 +92,7 @@ class BrokerPairTest {
         assertTrue(binding.stop(5000))
         assertFalse(path.exists())
         assertTrue(owner.directory.isDirectory)
-        assertNull(owner.start(1000, previousWorkersStopped = true))
+        assertNull(owner.restartFixedProbeWithoutManagedWorkers(1000))
         assertThrows(IllegalStateException::class.java) { FixtureBinding.acquire(context) }
     }
 
@@ -179,11 +181,11 @@ class BrokerPairTest {
             try {
                 if (generation > 0) assertNull(owner.start(100))
                 // Only direct LocalSocket exchanges; there is no guest or managed worker.
-                val path = if (generation == 0) checkNotNull(owner.start(5000)).path
-                    else owner.restartFixedProbeWithoutManagedWorkers().path
+                val path = checkNotNull(if (generation == 0) owner.start(5000)
+                    else owner.restartFixedProbeWithoutManagedWorkers()).path
                 assertEquals(endpoint.path, path)
                 assertNull(owner.start(100))
-                assertNull(owner.start(100, previousWorkersStopped = true))
+                assertNull(owner.restartFixedProbeWithoutManagedWorkers(100))
                 assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange(path, "SEED1 LIST\n"))
                 val body = """{"messages":[{"role":"user","content":"hello"}]}"""
                 assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
