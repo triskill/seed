@@ -121,6 +121,7 @@ class InferenceTransportDeviceTest {
             InferenceRequest(1, session, "r", "g", "openrouter", "m", 1, 32, timeout)
         endpoint.use {
             val session = endpoint.openSession(1, Binder()).sessionId
+            assertNull(endpoint.readApproval(1, session)) // transport alone cannot grant
             uid = -1
             assertEquals(Status.DENIED.ordinal, endpoint.submit(request(session)).statusCode)
             uid = 43
@@ -139,6 +140,7 @@ class InferenceTransportDeviceTest {
         }
         ProviderInferenceEndpoint { 42 }.use { inactive ->
             val session = inactive.openSession(1, Binder()).sessionId
+            assertNull(inactive.readApproval(1, session))
             inactive.submit(request(session, 1000)).use { reply ->
                 assertEquals(Status.UNAVAILABLE.ordinal, reply.statusCode)
                 assertNull(reply.inputWrite); assertNull(reply.outputRead)

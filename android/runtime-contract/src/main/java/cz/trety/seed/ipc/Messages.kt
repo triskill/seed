@@ -26,6 +26,39 @@ private fun Parcel.id(max: Int = Limits.ID_CHARS): String {
     return value
 }
 
+/** Native-only response for one OpenRouter model. Never forward the grant or session to Pi. */
+class SessionApproval(
+    val version: Int, val sessionId: String, val grantId: String, val modelId: String,
+    val contextWindow: Int, val maxTokens: Int, val expiresAtElapsed: Long,
+) : Parcelable {
+    private fun wellFormed() = version == Limits.VERSION && Limits.id(sessionId) && Limits.id(grantId) &&
+        Limits.model(modelId) && MODEL.matches(modelId) && contextWindow in 1..8388608 &&
+        maxTokens in 1..minOf(32768, contextWindow) && expiresAtElapsed > 0
+
+    fun validFor(session: String, now: Long) = wellFormed() && sessionId == session && now >= 0 &&
+        expiresAtElapsed - now in 1..Limits.INFERENCE_MILLIS
+
+    override fun writeToParcel(out: Parcel, flags: Int) = frame(out) {
+        out.writeInt(version); out.writeString(sessionId); out.writeString(grantId); out.writeString(modelId)
+        out.writeInt(contextWindow); out.writeInt(maxTokens); out.writeLong(expiresAtElapsed)
+    }
+    override fun describeContents() = 0
+    override fun toString() = "SessionApproval(redacted)"
+    companion object {
+        private const val PART = "[A-Za-z0-9][A-Za-z0-9._-]*"
+        private val MODEL = Regex("$PART(?:/$PART)*(?::$PART)?")
+        @JvmField val CREATOR = object : Parcelable.Creator<SessionApproval> {
+            override fun createFromParcel(input: Parcel) = decode(input) {
+                val result = SessionApproval(input.readInt(), input.id(), input.id(), input.id(Limits.MODEL_CHARS),
+                    input.readInt(), input.readInt(), input.readLong())
+                if (!result.wellFormed()) throw BadParcelableException("Invalid approval")
+                result
+            }
+            override fun newArray(size: Int) = arrayOfNulls<SessionApproval>(size)
+        }
+    }
+}
+
 class RuntimeRequest(val version: Int, val sessionId: String, val action: Int) : Parcelable {
     fun validate(): Status = when {
         version != Limits.VERSION -> Status.VERSION_MISMATCH

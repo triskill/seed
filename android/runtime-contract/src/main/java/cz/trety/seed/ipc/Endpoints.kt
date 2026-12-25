@@ -53,6 +53,9 @@ class RuntimeControlEndpoint(private val verify: () -> Int) : IRuntimeControl.St
 
 /** Native-only integration point. Neither handler nor liveness authority is parcelled. */
 interface InferenceHandler : Closeable {
+    /** Native notification, outside registry locks. No default spending authority. */
+    fun opened(uid: Int, session: String, expiresAtElapsed: Long,
+        attach: (SessionApproval, revoke: () -> Unit) -> Boolean) = Unit
     fun submit(uid: Int, request: InferenceRequest): InferenceChannel
     fun cancel(uid: Int, session: String, request: String)
 }
@@ -77,7 +80,26 @@ class ProviderInferenceEndpoint private constructor(
 
     override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean =
         StrictTransactions.provider(this, code, data, reply, flags) ?: super.onTransact(code, data, reply, flags)
-    override fun openSession(version: Int, owner: IBinder?) = authenticated(verify) { sessions.open(it, version, owner) }
+    override fun openSession(version: Int, owner: IBinder?) = authenticated(verify) { uid ->
+        val result = sessions.open(uid, version, owner)
+        if (result.statusCode != Status.OK.ordinal || handler == null) return@authenticated result
+        val id = result.sessionId
+        val expires = sessions.registry.expiry(uid, id) ?: return@authenticated IpcResult(Status.SESSION_EXPIRED)
+        try {
+            handler.opened(uid, id, expires) { value, revoke ->
+                value.sessionId == id && sessions.registry.attach(uid, value, revoke)
+            }
+            if (sessions.registry.owns(uid, id)) result else IpcResult(Status.SESSION_EXPIRED)
+        } catch (_: Exception) {
+            sessions.registry.close(uid, id)
+            IpcResult(Status.UNAVAILABLE)
+        }
+    }
+    override fun readApproval(version: Int, sessionId: String?): SessionApproval? {
+        val uid = try { verify() } catch (_: SecurityException) { return null }
+        if (handler == null || version != Limits.VERSION || !Limits.id(sessionId)) return null
+        return sessions.registry.approval(uid, sessionId!!)
+    }
     override fun submit(request: InferenceRequest?): InferenceChannel {
         val uid = try { verify() } catch (_: SecurityException) { return InferenceChannel(Status.DENIED) }
         if (request == null) return InferenceChannel(Status.MALFORMED)

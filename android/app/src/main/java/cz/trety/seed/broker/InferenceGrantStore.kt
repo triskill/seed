@@ -1,5 +1,7 @@
 package cz.trety.seed.broker
 
+import cz.trety.seed.ipc.Limits
+import cz.trety.seed.ipc.SessionApproval
 import cz.trety.seed.security.ProviderRegistry
 import java.io.Closeable
 import java.util.UUID
@@ -26,6 +28,24 @@ class InferenceGrantStore(private val clock: () -> Long, private val maxGrants: 
         grants.entries.removeAll { it.value.expires <= now && it.value.active == 0 }
         replays.entries.removeAll { it.value <= now }
     }
+    /** Native policy only. Never hold the ledger lock across the registry handoff. */
+    internal fun approve(uid: Int, session: String, model: String, contextWindow: Int, expires: Long,
+        requests: Int, maxTokens: Int, tokens: Long, concurrency: Int,
+        attach: (SessionApproval, () -> Unit) -> Boolean): Boolean {
+        val grant = issue(uid, session, "openrouter", model, expires, requests, maxTokens, tokens, concurrency)
+            ?: return false
+        var attached = false
+        try {
+            val value = SessionApproval(Limits.VERSION, session, grant, model, contextWindow, maxTokens, expires)
+            attached = value.validFor(session, clock()) && attach(value) { revoke(grant) }
+            return attached
+        } catch (_: Exception) {
+            return false
+        } finally {
+            if (!attached) revoke(grant)
+        }
+    }
+
     @Synchronized fun issue(uid: Int, session: String, provider: String, model: String, expires: Long,
         requests: Int, maxTokens: Int, tokens: Long, concurrency: Int): String? {
         reap()
@@ -54,7 +74,13 @@ class InferenceGrantStore(private val clock: () -> Long, private val maxGrants: 
             synchronized(this) { if (!released) { released = true; g.active--; active--; inflight.remove(key) } }
         })
     }
-    @Synchronized fun revoke(grant: String) { grants[grant]?.revoked = true }
+    @Synchronized fun revoke(grant: String) {
+        val entry = grants[grant] ?: return
+        entry.revoked = true
+        // Unused grants (including lost attachments) have no active work or accounting
+        // to preserve. Keep charged grants and replay protection until normal expiry.
+        if (entry.chargedRequests == 0) grants.remove(grant)
+    }
     @Synchronized fun chargedRequests(grant: String) = grants[grant]?.chargedRequests ?: 0
     @Synchronized fun chargedTokens(grant: String) = grants[grant]?.chargedTokens ?: 0L
     override fun toString() = "INFERENCE_GRANT_STORE"

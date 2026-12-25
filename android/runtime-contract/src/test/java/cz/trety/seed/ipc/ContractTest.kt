@@ -45,6 +45,69 @@ class ContractTest {
         assertFalse(inference.owns(10, second))
     }
 
+    private fun approval(session: String, expires: Long = 1000, model: String = "vendor/text:free",
+        context: Int = 32768, tokens: Int = 8, version: Int = 1, grant: String = "private-grant") =
+        SessionApproval(version, session, grant, model, context, tokens, expires)
+
+    @Test fun approvalRequiresExactSessionModelAndElapsedLimits() {
+        val ok = approval("session")
+        assertTrue(ok.validFor("session", 0))
+        assertFalse(ok.validFor("other", 0))
+        assertFalse(ok.validFor("session", 1000))
+        assertFalse(ok.validFor("session", -1))
+        assertFalse(approval("bad id").validFor("bad id", 0))
+        assertFalse(ok.toString().contains("private-grant"))
+        assertFalse(ok.toString().contains("vendor"))
+        for (invalid in listOf(approval("s", version = 2), approval("s", expires = 180001),
+            approval("s", expires = Long.MIN_VALUE), approval("s", grant = ""),
+            approval("s", context = 8388609), approval("s", tokens = 32769),
+            approval("s", context = 7), approval("s", tokens = 0))) assertFalse(invalid.validFor("s", 0))
+        for (bad in listOf("", "-x", "a//b", "a/../m", "a:b:c", "key\n", "x".repeat(257))) {
+            assertFalse(approval("s", model = bad).validFor("s", 0))
+        }
+    }
+
+    @Test fun approvalCannotBeMintedByLookupOrReplacedAndExpiresWithSession() {
+        var now = 0L
+        val sessions = SessionRegistry.forInference { now }
+        val id = sessions.open(42, { {} })!!
+        assertNull(sessions.approval(42, id))
+        val allowed = approval(id)
+        var revoked = 0
+        assertFalse(sessions.attach(41, allowed) { fail("wrong owner") })
+        assertFalse(sessions.attach(42, approval("other")) { fail("wrong session") })
+        now = 100
+        assertFalse(sessions.attach(42, approval(id, 180001)) { fail("extends session") })
+        assertTrue(sessions.attach(42, allowed) { revoked++ })
+        assertFalse(sessions.attach(42, approval(id, 1500)) { fail("duplicate") })
+        assertNull(sessions.approval(41, id))
+        repeat(3) { assertSame(allowed, sessions.approval(42, id)) }
+        now = 1000
+        assertNull(sessions.approval(42, id))
+        assertFalse(sessions.owns(42, id))
+        assertFalse(sessions.attach(42, approval(id, 2000)) { fail("revived") })
+        assertEquals(1, revoked)
+    }
+
+    @Test fun closeDeathAndShutdownRetireApprovalExactlyOnce() {
+        for (cause in listOf("close", "death", "shutdown")) {
+            val registry = SessionRegistry.forInference { 0 }
+            lateinit var death: () -> Unit
+            var revoked = 0
+            val id = registry.open(42, { callback -> death = callback; { throw IllegalStateException() } })!!
+            assertTrue(registry.attach(42, approval(id)) { revoked++ })
+            when (cause) {
+                "close" -> assertTrue(registry.close(42, id))
+                "death" -> death()
+                "shutdown" -> registry.shutdown()
+            }
+            assertEquals(1, revoked)
+            assertNull(registry.approval(42, id))
+            death(); registry.close(42, id); registry.shutdown()
+            assertEquals(1, revoked)
+        }
+    }
+
     @Test fun sessionsRetireOnDeathTimeoutCloseAndNeverReconnect() {
         var now = 0L
         val sessions = SessionRegistry(clock = { now }, capacity = 1, ttlMillis = 100)
@@ -131,6 +194,39 @@ class ContractTest {
         assertEquals(3, retired)
         sessions.shutdown()
     }
+    @Test fun blockedBinderLinkOrUnlinkCannotPinOtherSessionsOrResurrectAnOpening() {
+        for (linking in listOf(true, false)) {
+            val registry = SessionRegistry()
+            val other = registry.open(42, { {} })!!
+            val entered = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val unlinked = java.util.concurrent.atomic.AtomicInteger()
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            fun pause() { entered.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+            try {
+                val result = pool.submit<String?> {
+                    val id = registry.open(42, {
+                        if (linking) pause()
+                        ({ if (!linking) pause(); unlinked.incrementAndGet(); Unit })
+                    })
+                    if (!linking) assertTrue(registry.close(42, id!!))
+                    id
+                }
+                assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                val retired = pool.submit<Boolean> {
+                    val closed = registry.close(42, other)
+                    registry.shutdown()
+                    closed
+                }
+                assertTrue(retired.get(1, java.util.concurrent.TimeUnit.SECONDS))
+                release.countDown()
+                val id = result.get(2, java.util.concurrent.TimeUnit.SECONDS)
+                if (linking) assertNull(id) else assertNotNull(id)
+                assertEquals(1, unlinked.get())
+            } finally { release.countDown(); pool.shutdownNow() }
+        }
+    }
+
     @Test fun concurrentDeathCloseAndShutdownRetireExactlyOnceWithReentrantHook() {
         val sessions = SessionRegistry()
         var death: (() -> Unit)? = null

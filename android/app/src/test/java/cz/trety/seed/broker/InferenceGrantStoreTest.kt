@@ -1,5 +1,6 @@
 package cz.trety.seed.broker
 
+import cz.trety.seed.ipc.SessionApproval
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,6 +11,63 @@ class InferenceGrantStoreTest {
         s.issue(42, "session", "openrouter", "approved/model", now + 900, requests, 8, tokens, concurrency)!!
     private fun take(s: InferenceGrantStore, g: String, id: String = "r", uid: Int = 42, session: String = "session", provider: String = "openrouter", model: String = "approved/model") =
         s.reserve(uid, session, g, id, provider, model)
+
+    private fun provision(store: InferenceGrantStore, session: String = "session", context: Int = 32768,
+        attach: (SessionApproval, () -> Unit) -> Boolean) = store.approve(42, session, "approved/model",
+            context, now + 900, requests = 1, maxTokens = 8, tokens = 8, concurrency = 1, attach = attach)
+
+    @Test fun nativeApprovalIsBoundToOneSessionAndRevocationInvalidatesActiveWork() {
+        val ledger = store()
+        lateinit var old: SessionApproval
+        lateinit var retire: () -> Unit
+        assertTrue(provision(ledger) { value, revoke -> old = value; retire = revoke; true })
+        assertTrue(old.validFor("session", now))
+        assertEquals(1000L, old.expiresAtElapsed)
+        assertEquals("approved/model", old.modelId)
+        assertEquals(8, old.maxTokens)
+        assertNull(take(ledger, old.grantId, uid = 10))
+        val lease = take(ledger, old.grantId)!!
+        assertTrue(lease.valid())
+        retire(); retire()
+        assertFalse(lease.valid()); lease.close()
+        assertEquals(8, ledger.chargedTokens(old.grantId))
+        assertNull(take(ledger, old.grantId, "new"))
+        lateinit var fresh: SessionApproval
+        assertTrue(provision(ledger, "replacement") { value, _ -> fresh = value; true })
+        assertNotEquals(old.grantId, fresh.grantId)
+        assertNull(take(ledger, old.grantId, session = "replacement"))
+        assertNull(take(ledger, fresh.grantId))
+        take(ledger, fresh.grantId, session = "replacement")!!.close()
+        assertNull(take(ledger, fresh.grantId, "second", session = "replacement"))
+    }
+
+    @Test fun failedAttachmentCannotConsumeTheLastSlotButChargedGrantsRemain() {
+        val ledger = InferenceGrantStore(clock = { now }, maxGrants = 1)
+        assertFalse(provision(ledger) { _, _ -> false })
+        assertFalse(provision(ledger) { _, _ -> error("binder died") })
+        lateinit var id: String
+        assertTrue(provision(ledger) { value, _ -> id = value.grantId; true })
+        take(ledger, id)!!.close()
+        ledger.revoke(id)
+        assertFalse(provision(ledger) { _, _ -> true })
+        assertEquals(8, ledger.chargedTokens(id))
+    }
+
+    @Test fun refusalOrExceptionCannotLeaveIssuedAuthority() {
+        val ledger = store()
+        for (throws in listOf(false, true)) {
+            var grant: String? = null
+            assertFalse(provision(ledger) { value, _ ->
+                assertFalse(Thread.holdsLock(ledger))
+                grant = value.grantId
+                if (throws) error("retired during attachment")
+                false
+            })
+            assertNotNull(grant)
+            assertNull(take(ledger, grant!!))
+        }
+        assertFalse(provision(ledger, context = 7) { _, _ -> fail("invalid policy exposed"); true })
+    }
 
     @Test fun nativeGrantIsRandomBoundAndSingleUseRequestIds() {
         val s = store(); val g = issue(s)

@@ -38,8 +38,16 @@ internal object StrictTransactions {
     }
     fun provider(endpoint: IProviderInference, code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean? {
         val method = code - IBinder.FIRST_CALL_TRANSACTION
-        if (method !in 0..3) return null
+        if (method !in 0..4) return null
         begin(data, "cz.trety.seed.ipc.IProviderInference", flags)
+        if (method == 4) {
+            val version = data.readInt(); val id = data.readString(); end(data)
+            if (reply == null) throw BadParcelableException("Missing IPC reply")
+            val approval = endpoint.readApproval(version, id)
+            reply.writeNoException(); reply.writeInt(if (approval == null) 0 else 1)
+            approval?.writeToParcel(reply, 0)
+            return true
+        }
         if (method == 1) {
             val request = typed(data, InferenceRequest.CREATOR)
             end(data)

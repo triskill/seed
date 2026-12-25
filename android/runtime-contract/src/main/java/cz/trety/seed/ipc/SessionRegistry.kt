@@ -2,7 +2,7 @@ package cz.trety.seed.ipc
 
 import java.util.UUID
 
-/** No grants are stored or minted here. All authority ends with this instance/session. */
+/** Session-bound metadata only. The native ledger, never this registry, issues grants. */
 class SessionRegistry private constructor(
     private val clock: () -> Long,
     private val capacity: Int,
@@ -17,41 +17,96 @@ class SessionRegistry private constructor(
             SessionRegistry(clock, Limits.SESSIONS, Limits.INFERENCE_MILLIS, Limits.INFERENCE_MILLIS)
     }
 
-    private class Entry(val uid: Int, val expires: Long, val retired: () -> Unit) { var unlink: () -> Unit = {} }
+    private class Entry(val uid: Int, var expires: Long, val retired: () -> Unit) {
+        var unlink: (() -> Unit)? = null // Opening entries count towards capacity but authorize nothing.
+        var approval: SessionApproval? = null
+        var revoke: () -> Unit = {}
+    }
     private val entries = mutableMapOf<String, Entry>()
     private var stopped = false
     init { require(capacity in 1..Limits.SESSIONS && ttlMillis in 1..maxTtl) }
 
-    /** link must register the supplied death recipient and return its unlink action. */
-    @Synchronized fun open(uid: Int, link: ((() -> Unit) -> (() -> Unit)), retired: () -> Unit = {}): String? {
+    /** Reserve capacity before linking. Never hold the registry lock across a Binder call. */
+    fun open(uid: Int, link: ((() -> Unit) -> (() -> Unit)), retired: () -> Unit = {}): String? {
         reap()
-        if (stopped || entries.size >= capacity) return null
         val id = UUID.randomUUID().toString()
-        val entry = Entry(uid, clock() + ttlMillis, retired)
-        entries[id] = entry
-        try {
-            val unlink = link { retire(id) }
-            if (entries[id] !== entry) { unlink(); return null }
-            entry.unlink = unlink
-        } catch (_: Exception) { retire(id); return null }
-        return id
+        val entry = synchronized(this) {
+            if (stopped || entries.size >= capacity) return null
+            Entry(uid, clock() + ttlMillis, retired).also { entries[id] = it }
+        }
+        val unlink = try { link { retire(id) } } catch (_: Exception) { retire(id); return null }
+        synchronized(this) {
+            if (entries[id] === entry && clock() < entry.expires) {
+                entry.unlink = unlink
+                return id
+            }
+        }
+        // Death, shutdown or expiry during link: nobody else received this unlink action.
+        try { retire(id) } finally { try { unlink() } catch (_: Exception) { } }
+        return null
     }
-    @Synchronized fun owns(uid: Int, id: String): Boolean { reap(); return entries[id]?.uid == uid }
-    @Synchronized fun close(uid: Int, id: String): Boolean {
-        if (!owns(uid, id)) return false
-        retire(id); return true
+
+    /** Local ledger handoff only. The caller must revoke on failure. Reads never renew authority. */
+    fun attach(uid: Int, value: SessionApproval, revoke: () -> Unit): Boolean =
+        live(uid, value.sessionId) { entry ->
+            if (entry.approval != null || value.expiresAtElapsed > entry.expires ||
+                !value.validFor(value.sessionId, clock())) return@live false
+            entry.expires = value.expiresAtElapsed
+            entry.approval = value
+            entry.revoke = revoke
+            true
+        } == true
+
+    fun approval(uid: Int, id: String): SessionApproval? = live(uid, id) { it.approval }
+    internal fun expiry(uid: Int, id: String): Long? = live(uid, id) { it.expires }
+    fun owns(uid: Int, id: String) = live(uid, id) { true } == true
+
+    private fun <T> live(uid: Int, id: String, action: (Entry) -> T): T? {
+        val expired = synchronized(this) {
+            val entry = entries[id] ?: return null
+            if (entry.uid != uid || entry.unlink == null) return null
+            if (clock() < entry.expires) return action(entry)
+            entries.remove(id)
+        }
+        expired?.finish()
+        return null
     }
-    @Synchronized private fun retire(id: String) {
-        val entry = entries.remove(id) ?: return
-        // Removal owns retirement exactly once, including reentrant death/close callbacks.
-        // A broken Binder unlink must not skip cancellation, nor may either ordinary
-        // failure escape into shutdown's batch or suppress subsequent scheduled reaps.
+
+    fun close(uid: Int, id: String): Boolean {
+        val entry = synchronized(this) {
+            val current = entries[id] ?: return false
+            if (current.uid != uid || current.unlink == null) return false
+            entries.remove(id)!!
+        }
+        val wasLive = clock() < entry.expires
+        entry.finish()
+        return wasLive
+    }
+
+    private fun retire(id: String) = synchronized(this) { entries.remove(id) }?.finish()
+
+    // Removal owns cleanup exactly once. In a batch, revoke *all* authority before
+    // touching any remote owner. An ordinary hook failure must not stop scheduled reaps.
+    private fun Entry.finish() { revokeGrant(); unlinkOwner() }
+    private fun Entry.revokeGrant() { try { revoke() } catch (_: Exception) { } }
+    private fun Entry.unlinkOwner() {
         try {
-            try { entry.unlink() } catch (_: Exception) { }
+            try { unlink?.invoke() } catch (_: Exception) { }
         } finally {
-            try { entry.retired() } catch (_: Exception) { }
+            try { retired() } catch (_: Exception) { }
         }
     }
-    @Synchronized fun reap() { entries.filterValues { it.expires <= clock() }.keys.toList().forEach(::retire) }
-    @Synchronized fun shutdown() { stopped = true; entries.keys.toList().forEach(::retire) }
+
+    fun reap() = drain(false)
+    fun shutdown() = drain(true)
+    private fun drain(all: Boolean) {
+        val removed = synchronized(this) {
+            if (all) stopped = true
+            val now = clock()
+            val ids = entries.filterValues { all || it.expires <= now }.keys
+            ids.mapNotNull { entries.remove(it) }
+        }
+        removed.forEach { it.revokeGrant() }
+        removed.forEach { it.unlinkOwner() }
+    }
 }
