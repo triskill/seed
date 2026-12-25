@@ -146,6 +146,15 @@ RPC_PINS = json.loads((REPO / 'scripts/pi-rpc-hashes.json').read_text(encoding='
 RPC_HASHES = {PI + 'dist/' + name: RPC_PINS[name]['after'] for name in (
     'main.js', 'core/resource-loader.js', 'core/package-manager.js')}
 RUNNER = REPO / 'backend/seed_backend/pi_runner.py'
+BROKER = 'opt/seed/provider-broker/'
+BACKEND = 'home/seed/backend/seed_backend/'
+PROTECTED_FILES = {BROKER + name: REPO / 'runtime/provider-broker' / name for name in (
+    'package.json', 'src/bridge.ts', 'src/client.mjs', 'src/provider.mjs', 'src/request.mjs')}
+PROTECTED_FILES[BACKEND + 'protected_pi.py'] = REPO / 'backend/seed_backend/protected_pi.py'
+# No fixture modules, alternate import roots, preloaded state or live socket in the image.
+PRIVATE_TREES = ('opt/seed/', 'run/seed-broker/', 'home/seed-protected/')
+PROTECTED_DIRS = {str(parent) for path in [*PROTECTED_FILES, 'run/seed-broker/_', 'home/seed-protected/_']
+                  for parent in PurePosixPath(path).parents if str(parent) != '.'}
 GUEST_LINKS = {
     'usr/bin/python3': 'python3.12',
     'usr/local/bin/pi': '../lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',
@@ -158,9 +167,11 @@ NOTICES = ('LICENSE', 'third_party/termux-native/LICENSE.md', 'third_party/termu
 
 def verify_guest(stream, abi):
     expected = {**HELPER_HASHES[abi], **RPC_HASHES}
+    for path, source in PROTECTED_FILES.items():
+        expected[path] = hashlib.sha256(source.read_bytes()).hexdigest()
     expected['home/seed/backend/seed_backend/pi_runner.py'] = hashlib.sha256(RUNNER.read_bytes()).hexdigest()
     expected[MANAGER] = hashlib.sha256((REPO / 'scripts/pi-tools-manager.mjs').read_bytes()).hexdigest()
-    required = set(expected) | set(GUEST_LINKS) | GUEST_COMMANDS | GUEST_FILES
+    required = set(expected) | set(GUEST_LINKS) | GUEST_COMMANDS | GUEST_FILES | PROTECTED_DIRS
     seen = set()
     with tarfile.open(fileobj=stream, mode='r|') as archive:
         for count, entry in enumerate(archive, 1):
@@ -169,15 +180,24 @@ def verify_guest(stream, abi):
                 raise ValueError('invalid guest archive')
             name = str(PurePosixPath(entry.name))
             if name not in required:
+                if (name.startswith(PRIVATE_TREES) or name == BACKEND + 'protected_pi' or
+                        name.startswith((BACKEND + 'protected_pi/', BACKEND + 'protected_pi.',
+                                         BACKEND + '__pycache__/protected_pi.')) or
+                        (name == BACKEND + '__pycache__' and not entry.isdir())):
+                    raise ValueError('unexpected protected guest content')
                 continue
             if name in seen:
                 raise ValueError('duplicate guest entry')
             seen.add(name)
+            if name in PROTECTED_DIRS:
+                if not entry.isdir() or entry.size != 0:
+                    raise ValueError('invalid protected directory')
+                continue
             if name in GUEST_LINKS:
                 if not entry.issym() or entry.linkname != GUEST_LINKS[name]:
                     raise ValueError('unexpected guest command link')
                 continue
-            if not entry.isfile() or not entry.size:
+            if entry.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or not entry.size:
                 raise ValueError('invalid guest file')
             if (name in GUEST_COMMANDS or name in HELPER_HASHES[abi]) and not entry.mode & stat.S_IXUSR:
                 raise ValueError('guest command not executable')

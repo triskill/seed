@@ -22,22 +22,48 @@ RPC_FILES = {PI + 'dist/' + name: name.encode() for name in (
 RUNNER = 'home/seed/backend/seed_backend/pi_runner.py'
 RUNNER_ASSET = 'assets/backend-patches/pi_runner.py'
 RUNNER_BYTES = (ROOT / 'backend/seed_backend/pi_runner.py').read_bytes()
+BROKER = 'opt/seed/provider-broker/'
+BACKEND = 'home/seed/backend/seed_backend/'
+PROTECTED = {BROKER + name: (ROOT / 'runtime/provider-broker' / name).read_bytes() for name in (
+    'package.json', 'src/bridge.ts', 'src/client.mjs', 'src/provider.mjs', 'src/request.mjs')}
+PROTECTED[BACKEND + 'protected_pi.py'] = (ROOT / 'backend/seed_backend/protected_pi.py').read_bytes()
+DIRECTORIES = ['opt', 'opt/seed', BROKER.rstrip('/'), BROKER + 'src', 'home', 'home/seed', 'home/seed/backend',
+               BACKEND.rstrip('/'), 'run', 'run/seed-broker', 'home/seed-protected']
 
 
 class PayloadTests(unittest.TestCase):
     setUp = fixtures.ArtifactTests.setUp
     entries = fixtures.ArtifactTests.entries
 
-    def package(self, prefix='', missing='', changed='', nonexec='', duplicate='', truncate=False, version='0.84.2'):
+    def package(self, prefix='', missing='', changed='', nonexec='', duplicate='', truncate=False, version='0.84.2',
+                extra='', link='', late_link='', hardlink=''):
         files = {
             'usr/bin/rg': elf(), 'usr/bin/fd': elf(), 'usr/bin/node': elf(), 'usr/bin/python3.12': elf(),
             'home/seed/backend/seed_backend/service.py': b'backend', 'home/seed/app/seed_app/app.py': b'app',
             PI + 'dist/cli.js': b'cli', PI + 'package.json': ('{"name":"@earendil-works/pi-coding-agent","version":"%s"}' % version).encode(),
             MANAGER: (ROOT / 'scripts/pi-tools-manager.mjs').read_bytes(),
-            RUNNER: RUNNER_BYTES, **RPC_FILES,
+            RUNNER: RUNNER_BYTES, **RPC_FILES, **PROTECTED,
         }
+        if extra:
+            files[extra] = b'unexpected'
         tar = io.BytesIO()
         with tarfile.open(fileobj=tar, mode='w') as archive:
+            def addlink(path, kind=tarfile.SYMTYPE):
+                info = tarfile.TarInfo(path)
+                info.type = kind
+                info.linkname = 'usr/bin/node'
+                archive.addfile(info)
+
+            for directory in DIRECTORIES:
+                if directory not in (missing, link, hardlink):
+                    info = tarfile.TarInfo(directory)
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o755
+                    archive.addfile(info)
+            if link:
+                addlink(link)
+            if hardlink:
+                addlink(hardlink, tarfile.LNKTYPE)
             for name, target in [('usr/bin/python3', 'python3.12'), ('usr/local/bin/pi', '../' + PI[10:] + 'dist/cli.js')]:
                 if name != missing:
                     info = tarfile.TarInfo(name)
@@ -45,13 +71,15 @@ class PayloadTests(unittest.TestCase):
                     info.linkname = target
                     archive.addfile(info)
             for name in [*files, *([duplicate] if duplicate else [])]:
-                if name == missing:
+                if name in (missing, link, hardlink):
                     continue
                 data = b'changed' if name == changed else files[name]
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
                 info.mode = 0o644 if name == nonexec else 0o755
                 archive.addfile(info, io.BytesIO(data))
+            if late_link:
+                addlink(late_link)
             end = archive.offset
         with zipfile.ZipFile(self.path, 'w') as z:
             for name, data in self.entries(prefix):
@@ -83,6 +111,28 @@ class PayloadTests(unittest.TestCase):
                         continue  # ZIP duplicates are covered by the outer inventory checks.
                     with self.subTest(prefix=prefix, name=name, field=field):
                         self.assertFalse(self.package(prefix, **{field: name})['ok'])
+
+    def test_protected_files_must_match_exactly_once_and_be_regular(self):
+        for prefix in ['', 'base/']:
+            for name in PROTECTED:
+                for field in ('missing', 'changed', 'duplicate', 'link', 'hardlink'):
+                    with self.subTest(prefix=prefix, name=name, field=field):
+                        self.assertFalse(self.package(prefix, **{field: name})['ok'])
+
+    def test_protected_ancestors_and_mount_points_are_real_directories(self):
+        for name in DIRECTORIES:
+            for field in ('missing', 'link', 'hardlink', 'late_link'):
+                with self.subTest(name=name, field=field):
+                    self.assertFalse(self.package(**{field: name})['ok'])
+
+    def test_rejects_extra_extension_state_and_shadow_modules(self):
+        for name in [BROKER + 'src/extension.ts', BROKER + 'test/roles.py', BROKER + 'node_modules/x',
+                     BROKER + 'src/bridge.ts/extra', 'opt/seed/node_modules/extra', 'run/seed-broker/bridge.sock',
+                     'home/seed-protected/.pi/agent/auth.json', BACKEND + 'protected_pi/__init__.py',
+                     BACKEND + 'protected_pi.pyc', BACKEND + 'protected_pi.cpython-312-aarch64-linux-musl.so',
+                     BACKEND + '__pycache__/protected_pi.cpython-312.pyc']:
+            with self.subTest(name=name):
+                self.assertFalse(self.package(extra=name)['ok'])
 
     def test_required_guest_entry_points_and_terminator(self):
         for change in [{'missing': 'usr/bin/node'}, {'missing': 'usr/local/bin/pi'}, {'version': '0.85.0'},

@@ -1,5 +1,5 @@
 {
-  "name": "seed-provider-broker-fixture",
+  "name": "seed-provider-broker",
   "private": true,
   "type": "module"
 }

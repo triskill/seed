@@ -270,6 +270,13 @@ echo "→ preparing build context (backend + webapp + requirements.txt)"
 mkdir -p "$BUILD_DIR/ctx"
 cp -r "$REPO_ROOT/backend" "$BUILD_DIR/ctx/backend"
 cp -r "$REPO_ROOT/webapp" "$BUILD_DIR/ctx/webapp"
+# Stage only the inert protected provider, never the test preload or rejecting fixture.
+provider="$REPO_ROOT/runtime/provider-broker"
+mkdir -p "$BUILD_DIR/ctx/provider-broker/src"
+copy_package_file "$provider/package.json" "$BUILD_DIR/ctx/provider-broker/package.json"
+for module in bridge.ts client.mjs provider.mjs request.mjs; do
+    copy_package_file "$provider/src/$module" "$BUILD_DIR/ctx/provider-broker/src/$module"
+done
 cp "$REPO_ROOT/scripts/"{pi-tools-manager.mjs,patch-pi-rpc.mjs,pi-rpc-hashes.json,tests/pi-rpc-packages.test.mjs} "$BUILD_DIR/ctx/"
 
 # Generate the requirements list. `uv pip compile` reads the
@@ -360,6 +367,9 @@ RUN pip install --no-cache-dir --break-system-packages -r /home/seed/backend/req
 # metadata copied into the layer; the runtime doesn't need it).
 RUN cd /home/seed/app && pip install --no-cache-dir --break-system-packages .
 RUN printf '%s' '{"model":"deepseek-v4-flash","provider":"opencode-go","ports":{"backend":7777,"flask":7778},"logLevel":"info"}' > /home/seed/backend/config.json
+# Empty mount points only. No listener, settings or opt-in from the current launcher.
+RUN mkdir -m 0700 /run/seed-broker /home/seed-protected
+COPY provider-broker/ /opt/seed/provider-broker/
 DOCKERFILE
 
 echo "→ building runtime image for $RUNTIME_ARCH (this takes a few minutes on first run)"
@@ -401,6 +411,11 @@ grep -qE '^(\./)?home/seed/backend/seed_backend/' "$TAR_LISTING" \
     || { echo "backend not in rootfs" >&2; exit 1; }
 grep -qE '^(\./)?home/seed/app/seed_app/' "$TAR_LISTING" \
     || { echo "webapp not in rootfs" >&2; exit 1; }
+
+for entry in opt/seed/provider-broker/{package.json,src/{bridge.ts,client.mjs,provider.mjs,request.mjs}} \
+    home/seed/backend/seed_backend/protected_pi.py run/seed-broker/ home/seed-protected/; do
+    grep -Fxq "$entry" "$TAR_LISTING" || { echo "missing protected guest entry: $entry" >&2; exit 1; }
+done
 
 # ---- Step E: stage seed_version.json ----
 cat > "$STAGING_DIR/seed_version.json" <<JSON
