@@ -19,6 +19,7 @@ class CompanionSessionOwnerTest {
         override fun destroy() = true
         override val uid = 42
         @Volatile override var alive = true
+        @Volatile override var authorized = true
         @Volatile override var listening = true
         @Volatile var now = 100L
         override fun elapsed() = now
@@ -30,6 +31,7 @@ class CompanionSessionOwnerTest {
         var onOpen = {}
         var onRead = {}
         var onBind = {}
+        lateinit var serving: () -> Boolean
         var onRetire = { true }
         var cleanupFailed = false
         val retired = CountDownLatch(1)
@@ -37,7 +39,8 @@ class CompanionSessionOwnerTest {
         val terminated = CountDownLatch(1)
         override fun open(): IpcResult { opens++; onOpen(); return result }
         override fun read(id: String): SessionApproval? { assertEquals("session", id); onRead(); return metadata }
-        override fun bind(id: String, model: ApprovedModel, expires: Long): OwnedSocket {
+        override fun bind(id: String, model: ApprovedModel, expires: Long, serving: () -> Boolean): OwnedSocket {
+            this.serving = serving
             assertEquals("session", id); assertEquals("native-grant", model.grant); assertEquals(200L, expires)
             binds++; onBind(); return this
         }
@@ -95,6 +98,56 @@ class CompanionSessionOwnerTest {
             assertEquals(file, owner.start(2000)); loss(); assertTrue(retired.await(2, TimeUnit.SECONDS))
             assertEquals(0L, closed.count); terminated.countDown(); assertTrue(owner.stop(2000))
         }
+    }
+
+    @Test fun listenerMayOnlyServeAfterPublicationAndBeforeCancellation() = with(Fake()) {
+        var servedDuringBind = false
+        onBind = { servedDuringBind = serving() }
+        assertEquals(file, owner.start(2000)); assertFalse(servedDuringBind); assertTrue(serving())
+        assertFalse(owner.stop(20)); assertFalse(serving())
+        terminated.countDown(); assertTrue(owner.stop(2000))
+    }
+
+    @Test fun timedOutOrCancelledBindNeverServesEvenBeforeCleanup() {
+        for (cancel in listOf(false, true)) with(Fake()) {
+            val pending = CountDownLatch(1); val release = CountDownLatch(1)
+            var admitted = true
+            onBind = {
+                pending.countDown(); release.await()
+                if (!cancel) now = 2100
+                admitted = serving()
+            }
+            var path: File? = file
+            val starter = thread { path = owner.start(2000) }
+            assertTrue(pending.await(2, TimeUnit.SECONDS))
+            if (cancel) assertFalse(owner.stop(20))
+            terminated.countDown(); release.countDown(); starter.join(2000)
+            assertNull(path); assertTrue(owner.stop(2000)); assertFalse(admitted); assertFalse(serving())
+        }
+    }
+
+    @Test fun detachBlocksNewSessionsEvenAfterCleanRetirement() = with(Fake()) {
+        assertEquals(file, owner.start(2000))
+        val drained = CountDownLatch(1)
+        thread { if (owner.detach()) drained.countDown() }
+        assertTrue(retired.await(2, TimeUnit.SECONDS)); assertFalse(owner.destroy())
+        assertFalse(drained.await(30, TimeUnit.MILLISECONDS)); terminated.countDown()
+        assertTrue(drained.await(2, TimeUnit.SECONDS))
+        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertEquals(1, opens); assertTrue(owner.destroy())
+    }
+
+    @Test fun bindingLossIsNotProofOfBrokerDeath() = with(Fake()) {
+        onRetire = { false }; terminated.countDown()
+        assertEquals(file, owner.start(2000)); authorized = false
+        assertTrue(retired.await(2, TimeUnit.SECONDS))
+        assertFalse(owner.stop(2000)); assertTrue(abandoned)
+    }
+
+    @Test fun disconnectedOwnerCannotOpenOrRenew() = with(Fake()) {
+        authorized = false
+        assertNull(owner.start(2000)); assertTrue(owner.stop(2000))
+        assertEquals(0, opens); assertTrue(owner.destroy())
     }
 
     @Test fun lostOpenReplyCannotBeAssumedClean() = with(Fake()) {

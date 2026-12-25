@@ -31,7 +31,7 @@ internal class CleanBindFailure : IOException()
 internal class CompanionBridge private constructor(
     private val runtime: RuntimeDirectory,
     val socketFile: File, private val api: IProviderInference, private val session: String,
-    models: List<ApprovedModel>, private val expiresAt: Long,
+    models: List<ApprovedModel>, private val expiresAt: Long, private val authorized: () -> Boolean,
 ) : Closeable {
     @Volatile private var stopped = false
     private val ipc = BoundedIpc()
@@ -45,7 +45,8 @@ internal class CompanionBridge private constructor(
     private val peerFailure = AtomicBoolean()
     internal val listening get() = !stopped && listener.isAlive
     internal val cleanupFailed get() = peerFailure.get() || (!listener.isAlive && (!listenerClean || !runtime.empty()))
-    private fun alive() = !stopped && api.asBinder().isBinderAlive && SystemClock.elapsedRealtime() < expiresAt
+    private fun running() = !stopped && api.asBinder().isBinderAlive && SystemClock.elapsedRealtime() < expiresAt
+    private fun alive() = running() && authorized()
 
     private fun submit(request: InferenceRequest): NativeCall? {
         val channel = api.submit(request)
@@ -63,7 +64,7 @@ internal class CompanionBridge private constructor(
         val poll = StructPollfd().apply { fd = bound.fileDescriptor; events = POLLIN.toShort() }
         val descriptors = arrayOf(poll)
         try {
-            while (alive() && runtime.intact()) {
+            while (running() && runtime.intact()) {
                 try {
                     if (Os.poll(descriptors, 200) == 0) continue
                 } catch (e: ErrnoException) { if (e.errno == EINTR) continue else break }
@@ -112,13 +113,13 @@ internal class CompanionBridge private constructor(
 
     companion object {
         fun start(runtime: RuntimeDirectory, api: IProviderInference, session: String, models: List<ApprovedModel>,
-            expiresAtElapsed: Long): CompanionBridge {
+            expiresAtElapsed: Long, authorized: () -> Boolean): CompanionBridge {
             check(Build.VERSION.SDK_INT >= 30 && api.asBinder().isBinderAlive)
             val socket = runtime.prepare()
             val bound = LocalSocket()
             var didBind = false
             try {
-                val bridge = CompanionBridge(runtime, socket, api, session, models, expiresAtElapsed)
+                val bridge = CompanionBridge(runtime, socket, api, session, models, expiresAtElapsed, authorized)
                 bound.bind(LocalSocketAddress(socket.path, LocalSocketAddress.Namespace.FILESYSTEM))
                 didBind = true
                 check(S_ISSOCK(Os.lstat(socket.path).st_mode))

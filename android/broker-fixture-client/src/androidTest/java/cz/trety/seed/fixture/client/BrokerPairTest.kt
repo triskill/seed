@@ -8,7 +8,7 @@ import android.content.pm.PackageManager
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.*
-import cz.trety.seed.bridge.CompanionSessionOwner
+import cz.trety.seed.bridge.FixtureBinding
 import android.system.Os
 import android.system.OsConstants.*
 import android.system.StructPollfd
@@ -43,19 +43,59 @@ class BrokerPairTest {
         } finally { context.unbindService(connection) }
     }
 
-    internal fun verified(run: (IProviderInference) -> Unit) {
-        val pm = context.packageManager
-        val uid = Process.myUid()
-        assertNotEquals(uid, pm.getApplicationInfo(server, 0).uid)
-        assertEquals(PackageManager.SIGNATURE_MATCH, pm.checkSignatures(server, context.packageName))
+    private fun checkFixture() {
+        assertNotEquals(Process.myUid(), context.packageManager.getApplicationInfo(server, 0).uid)
         assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission("$server.INFER"))
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission("android.permission.INTERNET"))
-        bound(ComponentName(server, "$server.BrokerService")) { binder ->
-            run(IProviderInference.Stub.asInterface(binder))
-        }
     }
 
-    private fun session(owner: IBinder = Binder(), run: (IProviderInference, SessionApproval) -> Unit) = verified { api ->
+    internal fun verified(canDestroy: () -> Boolean = { true }, run: (FixtureBinding) -> Unit) {
+        checkFixture()
+        val binding = FixtureBinding.acquire(context)
+        val result = runCatching {
+            assertTrue(binding.connect(5000))
+            val directory = binding.owner.directory
+            run(binding)
+            directory
+        }
+        val clean = binding.stop(5000) && canDestroy() && binding.destroy()
+        val directory = result.getOrThrow()
+        assertTrue(clean)
+        assertFalse(directory.exists())
+    }
+
+    @Test fun connectionAloneDoesNotPublishASocketAndCannotAutoReconnect() = verified { binding ->
+        val owner = binding.owner
+        assertTrue(owner.directory.list()!!.isEmpty())
+        assertThrows(IllegalStateException::class.java) { FixtureBinding.acquire(context) }
+        assertFalse(binding.destroy())
+        assertTrue(binding.stop(5000))
+        assertFalse(binding.connect(5000))
+        assertThrows(IllegalStateException::class.java) { binding.owner }
+        assertNull(owner.start(1000, previousWorkersStopped = true))
+        assertTrue(owner.directory.isDirectory)
+    }
+
+    @Test fun bindingStopRetiresLiveSocketBeforeFinalRuntimeTeardown() = verified { binding ->
+        val owner = binding.owner
+        val path = checkNotNull(owner.start(5000))
+        assertTrue(path.exists())
+        assertTrue(binding.stop(5000))
+        assertFalse(path.exists())
+        assertTrue(owner.directory.isDirectory)
+        assertNull(owner.start(1000, previousWorkersStopped = true))
+        assertThrows(IllegalStateException::class.java) { FixtureBinding.acquire(context) }
+    }
+
+    // Raw transaction and forwarding tests deliberately bypass the managed owner. Never
+    // expose their AIDL handle through FixtureBinding or mix them with a guest generation.
+    private fun protocol(run: (IProviderInference) -> Unit) {
+        checkFixture()
+        assertEquals(PackageManager.SIGNATURE_MATCH, context.packageManager.checkSignatures(server, context.packageName))
+        bound(ComponentName(server, "$server.BrokerService")) { run(IProviderInference.Stub.asInterface(it)) }
+    }
+
+    private fun session(owner: IBinder = Binder(), run: (IProviderInference, SessionApproval) -> Unit) = protocol { api ->
         val result = api.openSession(1, owner)
         assertEquals(Status.OK.ordinal, result.statusCode)
         assertEquals(Process.myUid(), result.callerUid)
@@ -108,8 +148,8 @@ class BrokerPairTest {
         return bytes.toString("UTF-8")
     }
 
-    @Test fun privateSocketExposesOnlyApprovedCatalogAndStreamsViaBinder() = verified { api ->
-        val owner = CompanionSessionOwner(context, api)
+    @Test fun privateSocketExposesOnlyApprovedCatalogAndStreamsViaBinder() = verified { binding ->
+        val owner = binding.owner
         fun exchange(path: String, request: String): String = LocalSocket().use { socket ->
             val address = LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM)
             socket.connect(address)
@@ -158,10 +198,10 @@ class BrokerPairTest {
             }
         }
         val result = runCatching { repeat(3, ::generation) }
-        val clean = owner.stop(5000) && owner.destroy()
+        val clean = owner.stop(5000)
         result.getOrThrow()
         assertTrue(clean)
-        assertFalse(directory.exists())
+        assertTrue(directory.isDirectory)
     }
 
     @Test fun lookupCannotRenewOrExtendNativeApproval() = session { api, value ->

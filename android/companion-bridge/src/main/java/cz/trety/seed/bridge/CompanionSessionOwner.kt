@@ -16,10 +16,11 @@ internal interface SessionBackend {
     fun abandon()
     val uid: Int
     val alive: Boolean
+    val authorized: Boolean
     fun elapsed(): Long
     fun open(): IpcResult
     fun read(id: String): SessionApproval?
-    fun bind(id: String, model: ApprovedModel, expires: Long): OwnedSocket
+    fun bind(id: String, model: ApprovedModel, expires: Long, serving: () -> Boolean): OwnedSocket
     fun retire(id: String): Boolean
 }
 
@@ -30,7 +31,8 @@ internal interface OwnedSocket {
     fun awaitStopped(): Boolean
 }
 
-private class AndroidBackend(private val context: Context, private val api: IProviderInference) : SessionBackend {
+private class AndroidBackend(context: Context, private val api: IProviderInference,
+    private val bound: () -> Boolean) : SessionBackend {
     private val runtime = RuntimeDirectory(context.noBackupFilesDir)
     override val directory = runtime.directory
     override fun destroy() = runtime.destroy()
@@ -38,11 +40,12 @@ private class AndroidBackend(private val context: Context, private val api: IPro
     private val token = Binder()
     override val uid = Process.myUid()
     override val alive get() = api.asBinder().isBinderAlive
+    override val authorized get() = bound()
     override fun elapsed() = SystemClock.elapsedRealtime()
     override fun open(): IpcResult = api.openSession(Limits.VERSION, token)
     override fun read(id: String): SessionApproval? = api.readApproval(Limits.VERSION, id)
-    override fun bind(id: String, model: ApprovedModel, expires: Long): OwnedSocket {
-        val bridge = CompanionBridge.start(runtime, api, id, listOf(model), expires)
+    override fun bind(id: String, model: ApprovedModel, expires: Long, serving: () -> Boolean): OwnedSocket {
+        val bridge = CompanionBridge.start(runtime, api, id, listOf(model), expires, serving)
         return object : OwnedSocket {
             override val file = bridge.socketFile
             override val listening get() = bridge.listening
@@ -61,7 +64,8 @@ private class AndroidBackend(private val context: Context, private val api: IPro
 /** One per companion process, with an already verified binding. Only successful stop releases
  * ownership, even after failed startup. A stuck Binder transaction pins its generation. */
 class CompanionSessionOwner internal constructor(private val backend: SessionBackend) {
-    constructor(context: Context, api: IProviderInference) : this(AndroidBackend(context.applicationContext, api))
+    internal constructor(context: Context, api: IProviderInference, bound: () -> Boolean) :
+        this(AndroidBackend(context.applicationContext, api, bound))
 
     private val lock = Any()
     private var current: Generation? = null
@@ -69,9 +73,24 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     val directory: File get() = backend.directory
     private var finished = false
     private var used = false
+    private var detached = false
+
+    /** Binding worker only. Block new sessions before awaiting actual retirement.
+     * A stalled worker pins the binding; stop callers keep their own deadlines. */
+    internal fun detach(): Boolean {
+        val generation = synchronized(lock) {
+            detached = true
+            current ?: return true
+        }
+        generation.cancel()
+        generation.done.await()
+        if (!generation.clean) return false
+        synchronized(lock) { current = null }
+        return true
+    }
 
     /** Final runtime teardown, never session retirement. Failure also forbids reuse. */
-    fun destroy(): Boolean = synchronized(lock) {
+    internal fun destroy(): Boolean = synchronized(lock) {
         if (finished || current != null) return false
         finished = true
         backend.destroy()
@@ -83,13 +102,15 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
         require(timeoutMillis in 1..30000)
         val started = backend.elapsed()
         val generation = synchronized(lock) {
-            if (finished || current != null || (used && !previousWorkersStopped)) return null
+            if (finished || detached || current != null || (used && !previousWorkersStopped)) return null
             used = true
             Generation(started, timeoutMillis).also { current = it }
         }
         thread(name = "companion-session", isDaemon = true) { generation.run() }
         val remaining = timeoutMillis - (backend.elapsed() - started)
-        if (remaining > 0 && generation.ready.waitFor(remaining) && generation.canPublish()) return generation.socket?.file
+        if (remaining > 0 && generation.ready.waitFor(remaining)) {
+            generation.publish()?.let { return it }
+        }
         generation.cancel()
         return null
     }
@@ -115,7 +136,8 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
         val done = CountDownLatch(1)
         private val cancelled = CountDownLatch(1)
         var clean = false
-        var socket: OwnedSocket? = null
+        @Volatile private var published = false
+        private var socket: OwnedSocket? = null
         private var expires = 0L
 
         fun cancel() {
@@ -123,10 +145,19 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
             ready.countDown()
         }
 
-        private fun active() = cancelled.count != 0L && backend.alive
+        private fun active() = cancelled.count != 0L && backend.authorized && backend.alive
         private fun starting() = active() && backend.elapsed() - started in 0 until timeout
         private fun live() = active() && backend.elapsed() < expires && socket?.listening == true
-        fun canPublish() = live() && starting()
+        private fun canPublish() = live() && starting()
+
+        // The socket may already exist while bind is returning. Only the successful
+        // startup caller opens admission; cancellation revokes it without waiting for close.
+        fun publish(): File? {
+            val file = socket?.file ?: return null
+            if (!canPublish()) return null
+            published = true
+            return file
+        }
 
         fun run() {
             var session: String? = null
@@ -148,7 +179,7 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                 expires = approval.expiresAtElapsed
                 val model = ApprovedModel(approval.modelId, approval.contextWindow, approval.maxTokens, approval.grantId)
                 try {
-                    socket = backend.bind(id, model, expires)
+                    socket = backend.bind(id, model, expires) { published && live() }
                 } catch (e: Exception) {
                     localKnown = e is CleanBindFailure
                     return

@@ -1,7 +1,6 @@
 package cz.trety.seed.fixture.client
 
 import androidx.test.platform.app.InstrumentationRegistry
-import cz.trety.seed.bridge.CompanionSessionOwner
 import cz.trety.seed.probe.ProbeProcessRunner
 import cz.trety.seed.probe.ProtectedGuest
 import cz.trety.seed.runtime.AndroidAssetSource
@@ -15,7 +14,7 @@ import java.nio.file.Files
 
 /** Opt-in disposable instrumentation only. No command, path or credentials from the caller. */
 class GuestMappingTest {
-    @Test fun oneGuestSeesBothSessionsAndTheGap() = BrokerPairTest().verified { api ->
+    @Test fun oneGuestSeesBothSessionsAndTheGap() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         check(context.packageName == "cz.trety.seed.fixture.client")
@@ -25,8 +24,8 @@ class GuestMappingTest {
             runBlocking {
                 withTimeout(180_000) { RuntimeExtractor(AndroidAssetSource(context.assets)).extract(runtime).collect() }
             }
-            val owner = CompanionSessionOwner(context, api)
-            val result = runCatching {
+            BrokerPairTest().verified(canDestroy = { runner.safeToDelete }) { binding ->
+                val owner = binding.owner
                 val guest = ProtectedGuest.prepare(runtime, File(context.applicationInfo.nativeLibraryDir),
                     context.noBackupFilesDir, owner.directory)
                 for (name in listOf("mapping.sh", "mapping.py", "mapping.mjs")) {
@@ -53,9 +52,6 @@ class GuestMappingTest {
                 }
                 check(phase == "second" && File(guest.home, "second.done").isFile && output.trim() == "MAPPING_OK")
             }
-            val clean = owner.stop(5000) && runner.safeToDelete && owner.destroy()
-            result.getOrThrow()
-            check(clean)
         } finally {
             // Never follow guest symlinks or remove a runtime while process cleanup is uncertain.
             if (runner.safeToDelete) ProtectedGuest.discardFixture(context.cacheDir, runtime)
