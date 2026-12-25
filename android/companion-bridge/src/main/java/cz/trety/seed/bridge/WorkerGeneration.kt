@@ -99,12 +99,15 @@ internal class WorkerGeneration(private val elapsed: () -> Long) {
         return if (clean) WorkerCompletion.Reaped else WorkerCompletion.Uncertain
     }
 
+    /** Close admission and signal every worker without waiting for process or broker IO. */
+    fun beginRetirement() = stop(synchronized(lock) { drainLocked() })
+
     /** Timeout bounds this caller only. Subsequent callers observe the same cleanup.
      * elapsed() must supply monotonic milliseconds; the latch waits in real time. */
     fun retire(timeoutMillis: Long): Retirement {
         require(timeoutMillis in 1..30000)
         val started = elapsed()
-        stop(synchronized(lock) { drainLocked() })
+        beginRetirement()
         val remaining = timeoutMillis - (elapsed() - started)
         val finished = try {
             remaining > 0 && done.await(remaining, TimeUnit.MILLISECONDS) &&

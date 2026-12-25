@@ -14,9 +14,6 @@ class CompanionSessionOwnerTest {
     private fun approval(version: Int = Limits.VERSION, session: String = "session", tokens: Int = 10) =
         SessionApproval(version, session, "native-grant", "vendor/model", 100, tokens, 200L)
 
-    // Exercise the existing replacement path until the owner accounts for workers itself.
-    private fun CompanionSessionOwner.replace(timeoutMillis: Long) = start(timeoutMillis, previousWorkersStopped = true)
-
     private class Worker : OwnedWorker(true) {
         val stopping = CountDownLatch(1)
         val waiting = CountDownLatch(1)
@@ -39,14 +36,16 @@ class CompanionSessionOwnerTest {
         override val uid = 42
         @Volatile override var alive = true
         @Volatile override var authorized = true
+        @Volatile var onListening = {}
         @Volatile override var listening = true
+            get() { onListening(); return field }
         @Volatile var now = 100L
         override fun elapsed() = now
         override val file = File("socket")
         var result = IpcResult(Status.OK, "session", uid)
         var metadata: SessionApproval? = approval()
         @Volatile var opens = 0
-        lateinit var workers: WorkerGeneration
+        val workers get() = checkNotNull(owner.workers)
         var binds = 0
         var onOpen = {}
         var onRead = {}
@@ -60,7 +59,6 @@ class CompanionSessionOwnerTest {
         override fun open(): IpcResult { opens++; onOpen(); return result }
         override fun read(id: String): SessionApproval? { assertEquals("session", id); onRead(); return metadata }
         override fun bind(id: String, model: ApprovedModel, expires: Long, serving: () -> Boolean): OwnedSocket {
-            workers = WorkerGeneration(::elapsed)
             this.serving = serving
             assertEquals("session", id); assertEquals("native-grant", model.grant); assertEquals(200L, expires)
             binds++; onBind(); return this
@@ -172,6 +170,27 @@ class CompanionSessionOwnerTest {
         authorized = true; alive = true
         assertNull(owner.start(2000)); assertNull(owner.replace(2000)); assertEquals(1, opens)
         assertTrue(owner.destroy())
+    }
+
+    @Test(timeout = 10000) fun cancellationDuringFinalHealthCheckCannotPublishOldHandle() = with(Fake()) {
+        terminated.countDown(); assertEquals(file, owner.start(2000))
+        val attempt = workers
+        val worker = Worker().apply { exit.countDown() }
+        val checking = CountDownLatch(1); val release = CountDownLatch(1)
+        var published = true
+        val caller = thread(isDaemon = true) {
+            published = attempt.launch {
+                val launcher = Thread.currentThread()
+                onListening = { if (Thread.currentThread() === launcher) { checking.countDown(); release.await() } }
+                worker
+            } != null
+        }
+        try {
+            assertTrue(checking.await(2, TimeUnit.SECONDS))
+            assertTrue(owner.stop(2000)); assertEquals(1, worker.waits.get())
+            assertEquals(file, owner.replace(2000)); assertEquals(2, opens)
+        } finally { release.countDown() }
+        caller.join(2000); assertFalse(published); assertTrue(serving()); assertTrue(owner.stop(2000))
     }
 
     @Test fun lossBeforeLaunchReturnsCannotPublishWhileAwaitingDetach() = with(Fake()) {
@@ -306,8 +325,8 @@ class CompanionSessionOwnerTest {
         assertFalse(owner.destroy())
         terminated.countDown(); assertTrue(owner.stop(2000)); assertNull(owner.start(2000))
         assertEquals(directory, owner.directory)
-        assertEquals(file, owner.start(2000, previousWorkersStopped = true)); assertTrue(owner.stop(2000))
-        assertTrue(owner.destroy()); assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertEquals(file, owner.replace(2000)); assertTrue(owner.stop(2000))
+        assertTrue(owner.destroy()); assertNull(owner.replace(2000))
     }
 
     @Test fun lossOrExpiryAutomaticallyRetires() {
@@ -319,9 +338,11 @@ class CompanionSessionOwnerTest {
 
     @Test fun listenerMayOnlyServeAfterPublicationAndBeforeCancellation() = with(Fake()) {
         var servedDuringBind = false
-        onBind = { servedDuringBind = serving() }
+        var launcherDuringBind: SessionWorkers? = null
+        onBind = { servedDuringBind = serving(); launcherDuringBind = owner.workers }
         assertEquals(file, owner.start(2000)); assertFalse(servedDuringBind); assertTrue(serving())
-        assertFalse(owner.stop(20)); assertFalse(serving())
+        assertNull(launcherDuringBind); assertNotNull(owner.workers)
+        assertFalse(owner.stop(20)); assertFalse(serving()); assertNull(owner.workers)
         terminated.countDown(); assertTrue(owner.stop(2000))
     }
 
@@ -350,7 +371,7 @@ class CompanionSessionOwnerTest {
         assertTrue(retired.await(2, TimeUnit.SECONDS)); assertFalse(owner.destroy())
         assertFalse(drained.await(30, TimeUnit.MILLISECONDS)); terminated.countDown()
         assertTrue(drained.await(2, TimeUnit.SECONDS))
-        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertNull(owner.replace(2000))
         assertEquals(1, opens); assertTrue(owner.destroy())
     }
 
@@ -390,7 +411,7 @@ class CompanionSessionOwnerTest {
         assertEquals(file, owner.start(2000))
         assertFalse(owner.stop(2000)); assertEquals(0L, retired.count)
         assertTrue(abandoned)
-        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertNull(owner.replace(2000))
         assertFalse(owner.destroy())
     }
 
@@ -399,7 +420,7 @@ class CompanionSessionOwnerTest {
         assertNull(owner.start(2000))
         assertFalse(owner.stop(2000))
         assertEquals(0L, retired.count)
-        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertNull(owner.replace(2000))
         assertFalse(owner.destroy())
         assertEquals(1, opens)
     }
