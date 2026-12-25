@@ -43,7 +43,7 @@ class BrokerPairTest {
         } finally { context.unbindService(connection) }
     }
 
-    private fun verified(run: (IProviderInference) -> Unit) {
+    internal fun verified(run: (IProviderInference) -> Unit) {
         val pm = context.packageManager
         val uid = Process.myUid()
         assertNotEquals(uid, pm.getApplicationInfo(server, 0).uid)

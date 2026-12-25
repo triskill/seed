@@ -42,7 +42,8 @@ internal class ProbeProcessRunner {
         }
     }
 
-    fun run(command: List<String>, env: Map<String, String> = emptyMap(), timeoutMillis: Long = 60_000): String {
+    fun run(command: List<String>, env: Map<String, String> = emptyMap(), timeoutMillis: Long = 60_000,
+        onTick: () -> Unit = {}): String {
         require(timeoutMillis > 0)
         check(safeToDelete) { "previous process cleanup unconfirmed" }
         // Receipt + acknowledgement ensures identity is captured before exec can fork.
@@ -111,6 +112,7 @@ internal class ProbeProcessRunner {
             while (true) {
                 collectDescendants()
                 if (process.waitFor(50, TimeUnit.MILLISECONDS)) break
+                onTick()
                 if (System.nanoTime() >= deadline) throw TimeoutException("fixed probe timeout")
             }
             exitCode = process.exitValue()
