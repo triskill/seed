@@ -498,8 +498,9 @@ private open class FakeProcess(
     }
 
     override fun destroyForcibly(): Process {
-        forciblyDestroyed.countDown()
         simulateExit(137)
+        // Publish completion only after the waiting test can observe the exit state.
+        forciblyDestroyed.countDown()
         return this
     }
 
