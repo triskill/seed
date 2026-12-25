@@ -23,6 +23,9 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
+/** A failed startup is retryable only if both descriptor and filesystem cleanup succeeded. */
+internal class CleanBindFailure : IOException()
+
 /** Companion side only. A trusted launch owner supplies an already verified remote endpoint,
  * its session and native approvals. It must retire that session and confirm awaitStopped before
  * replacement. No Android service is registered or started here. */
@@ -38,6 +41,9 @@ class CompanionBridge private constructor(
     private val workers = ThreadPoolExecutor(Limits.INFLIGHT, Limits.INFLIGHT, 0, TimeUnit.MILLISECONDS,
         SynchronousQueue(), { r -> Thread(r, "companion-call").apply { isDaemon = true } })
     private lateinit var listener: Thread
+    private var listenerClean = false
+    internal val listening get() = !stopped && listener.isAlive
+    internal val cleanupFailed get() = !listener.isAlive && (!listenerClean || socketFile.exists())
     private fun alive() = !stopped && api.asBinder().isBinderAlive && SystemClock.elapsedRealtime() < expiresAt
 
     private fun submit(request: InferenceRequest): NativeCall? {
@@ -56,7 +62,7 @@ class CompanionBridge private constructor(
         val poll = StructPollfd().apply { fd = bound.fileDescriptor; events = POLLIN.toShort() }
         val descriptors = arrayOf(poll)
         try {
-            while (alive()) {
+            while (alive() && socketFile.exists()) {
                 try {
                     if (Os.poll(descriptors, 200) == 0) continue
                 } catch (e: ErrnoException) { if (e.errno == EINTR) continue else break }
@@ -78,9 +84,9 @@ class CompanionBridge private constructor(
             // Fail closed on listener loss. Session recovery belongs to the owner.
         } finally {
             close()
-            runCatching { server.close() }
-            runCatching { bound.close() }
-            cleanup(socketFile)
+            val serverClosed = runCatching { server.close() }.isSuccess
+            val boundClosed = runCatching { bound.close() }.isSuccess
+            listenerClean = cleanup(socketFile) && serverClosed && boundClosed
         }
     }
 
@@ -93,7 +99,7 @@ class CompanionBridge private constructor(
         listener.join(timeoutMillis)
         fun remaining() = maxOf(0, end - SystemClock.elapsedRealtime())
         return !listener.isAlive && workers.awaitTermination(remaining(), TimeUnit.MILLISECONDS) &&
-            ipc.awaitStopped(remaining()) && !socketFile.exists()
+            ipc.awaitStopped(remaining()) && listenerClean && !socketFile.exists()
     }
 
     companion object {
@@ -114,16 +120,16 @@ class CompanionBridge private constructor(
                 bridge.listener = thread(name = "companion-listener", isDaemon = true) { bridge.listen(bound, server) }
                 return bridge
             } catch (e: Exception) {
-                runCatching { bound.close() }
-                cleanup(socket)
+                val closed = runCatching { bound.close() }.isSuccess
+                if (cleanup(socket) && closed) throw CleanBindFailure()
                 throw e
             }
         }
 
-        private fun cleanup(socket: File) {
-            socket.delete()
-            socket.parentFile?.delete() // no recursive removal, even on failure
-        }
+        private fun cleanup(socket: File) = runCatching {
+            Files.deleteIfExists(socket.toPath())
+            Files.deleteIfExists(socket.toPath().parent!!) // no recursive removal
+        }.isSuccess
     }
 }
 
