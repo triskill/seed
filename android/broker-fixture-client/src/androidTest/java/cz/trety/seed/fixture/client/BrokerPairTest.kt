@@ -8,8 +8,7 @@ import android.content.pm.PackageManager
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.*
-import cz.trety.seed.bridge.ApprovedModel
-import cz.trety.seed.bridge.CompanionBridge
+import cz.trety.seed.bridge.CompanionSessionOwner
 import android.system.Os
 import android.system.OsConstants.*
 import android.system.StructPollfd
@@ -44,7 +43,7 @@ class BrokerPairTest {
         } finally { context.unbindService(connection) }
     }
 
-    private fun session(owner: IBinder = Binder(), run: (IProviderInference, String) -> Unit) {
+    private fun verified(run: (IProviderInference) -> Unit) {
         val pm = context.packageManager
         val uid = Process.myUid()
         assertNotEquals(uid, pm.getApplicationInfo(server, 0).uid)
@@ -52,16 +51,29 @@ class BrokerPairTest {
         assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission("$server.INFER"))
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission("android.permission.INTERNET"))
         bound(ComponentName(server, "$server.BrokerService")) { binder ->
-            val api = IProviderInference.Stub.asInterface(binder)
-            val result = api.openSession(1, owner)
-            assertEquals(Status.OK.ordinal, result.statusCode)
-            assertEquals(uid, result.callerUid)
-            try { run(api, result.sessionId) } finally { api.closeSession(1, result.sessionId) }
+            run(IProviderInference.Stub.asInterface(binder))
         }
     }
 
-    private fun request(session: String, id: String, grant: String = "fixture", model: String = "test-model",
-        timeout: Long = 15000) = InferenceRequest(1, session, id, grant, "openrouter", model, 512, 1048576, timeout)
+    private fun session(owner: IBinder = Binder(), run: (IProviderInference, SessionApproval) -> Unit) = verified { api ->
+        val result = api.openSession(1, owner)
+        assertEquals(Status.OK.ordinal, result.statusCode)
+        assertEquals(Process.myUid(), result.callerUid)
+        try {
+            val value = checkNotNull(api.readApproval(1, result.sessionId))
+            assertTrue(value.validFor(result.sessionId, SystemClock.elapsedRealtime()))
+            assertNotEquals("fixture", value.grantId)
+            assertEquals("test-model", value.modelId)
+            run(api, value)
+        } finally {
+            api.closeSession(1, result.sessionId)
+            assertNull(api.readApproval(1, result.sessionId))
+        }
+    }
+
+    private fun request(approval: SessionApproval, id: String, grant: String = approval.grantId,
+        model: String = approval.modelId, timeout: Long = 15000) =
+        InferenceRequest(1, approval.sessionId, id, grant, "openrouter", model, 512, 1048576, timeout)
 
     private fun denied(channel: InferenceChannel, status: Status = Status.DENIED) = channel.use {
         assertEquals(status.ordinal, it.statusCode)
@@ -96,11 +108,10 @@ class BrokerPairTest {
         return bytes.toString("UTF-8")
     }
 
-    @Test fun privateSocketExposesOnlyApprovedCatalogAndStreamsViaBinder() = session { api, id ->
-        val models = listOf(ApprovedModel("test-model", 32768, 8, "fixture"))
-        val bridge = CompanionBridge.start(context, api, id, models, SystemClock.elapsedRealtime() + 30000)
-        val address = LocalSocketAddress(bridge.socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM)
-        fun exchange(request: String): String = LocalSocket().use { socket ->
+    @Test fun privateSocketExposesOnlyApprovedCatalogAndStreamsViaBinder() = verified { api ->
+        val owner = CompanionSessionOwner(context, api)
+        fun exchange(path: String, request: String): String = LocalSocket().use { socket ->
+            val address = LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM)
             socket.connect(address)
             socket.soTimeout = 5000
             assertEquals(Process.myUid(), socket.peerCredentials.uid)
@@ -115,36 +126,61 @@ class BrokerPairTest {
             }
             bytes.toString("UTF-8")
         }
-        try {
-            assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange("SEED1 LIST\n"))
-            val body = """{"messages":[{"role":"user","content":"hello"}]}"""
-            assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
-                exchange("SEED1 CALL test-model ${body.length}\n$body"))
-        } finally {
-            bridge.close()
-            assertTrue(bridge.awaitStopped(3000))
-            assertFalse(bridge.socketFile.exists())
+        val paths = mutableSetOf<String>()
+        repeat(2) {
+            try {
+                val path = checkNotNull(owner.start(5000)).path
+                assertTrue(paths.add(path))
+                assertNull(owner.start(100))
+                assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange(path, "SEED1 LIST\n"))
+                val body = """{"messages":[{"role":"user","content":"hello"}]}"""
+                assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
+                    exchange(path, "SEED1 CALL test-model ${body.length}\n$body"))
+            } finally {
+                assertTrue(owner.stop(5000))
+                assertTrue(paths.none { java.io.File(it).exists() })
+            }
         }
     }
 
-    @Test fun forwardedBinderRejectsIsolatedUidWithoutPermission() = session { api, _ ->
+    @Test fun lookupCannotRenewOrExtendNativeApproval() = session { api, value ->
+        val id = value.sessionId
+        assertNull(api.readApproval(2, id))
+        assertNull(api.readApproval(1, "not-a-session"))
+        val data = Parcel.obtain(); val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken("cz.trety.seed.ipc.IProviderInference")
+            data.writeInt(1); data.writeString(id); data.writeInt(123)
+            assertTrue(api.asBinder().transact(IBinder.FIRST_CALL_TRANSACTION + 4, data, reply, 0))
+            assertThrows(BadParcelableException::class.java) { reply.readException() }
+        } finally { data.recycle(); reply.recycle() }
+        val repeated = checkNotNull(api.readApproval(1, id))
+        assertEquals(value.grantId, repeated.grantId)
+        assertEquals(value.expiresAtElapsed, repeated.expiresAtElapsed)
+    }
+
+    @Test fun forwardedBinderRejectsIsolatedUidWithoutPermission() = session { api, value ->
         bound(ComponentName(context, IsolatedCallerService::class.java)) { isolated ->
             val data = Parcel.obtain()
             val reply = Parcel.obtain()
             try {
                 data.writeStrongBinder(api.asBinder())
+                data.writeString(value.sessionId)
                 assertTrue(isolated.transact(IsolatedCallerService.TRY_OPEN, data, reply, 0))
                 reply.readException()
+                assertEquals(3 * Int.SIZE_BYTES, reply.dataAvail())
                 assertNotEquals(Process.myUid(), reply.readInt())
                 assertEquals(Status.DENIED.ordinal, reply.readInt())
+                assertEquals(0, reply.readInt()) // no approval, even with the actual session ID
+                assertEquals(0, reply.dataAvail())
             } finally { data.recycle(); reply.recycle() }
         }
     }
 
-    @Test fun authenticatedStreamingAndReplayDenial() = session { api, id ->
-        denied(api.submit(request(id, "first", grant = "other")))
-        denied(api.submit(request(id, "first", model = "unapproved")))
-        val req = request(id, "first")
+    @Test fun authenticatedStreamingAndReplayDenial() = session { api, value ->
+        denied(api.submit(request(value, "first", grant = "fixture")))
+        denied(api.submit(request(value, "first", model = "unapproved")))
+        val req = request(value, "first")
         api.submit(req).use {
             send(it, "hello")
             // Exact output: no upstream authorization data, private fields or extra status.
@@ -155,12 +191,12 @@ class BrokerPairTest {
         denied(api.submit(req))
     }
 
-    @Test fun blockedInputCancelsAndDeadlineReleasesWriter() = session { api, id ->
+    @Test fun blockedInputCancelsAndDeadlineReleasesWriter() = session { api, value ->
         for (explicit in listOf(true, false)) {
-            val req = request(id, "read-$explicit", timeout = if (explicit) 15000 else 1000)
+            val req = request(value, "read-$explicit", timeout = if (explicit) 15000 else 1000)
             api.submit(req).use {
                 assertEquals(Status.OK.ordinal, it.statusCode)
-                if (explicit) assertEquals(Status.OK.ordinal, api.cancel(1, id, req.requestId).statusCode)
+                if (explicit) assertEquals(Status.OK.ordinal, api.cancel(1, value.sessionId, req.requestId).statusCode)
                 assertEquals("", read(it))
                 val poll = StructPollfd().apply { fd = it.inputWrite!!.fileDescriptor; events = 0 }
                 assertTrue(Os.poll(arrayOf(poll), 1000) > 0 && poll.revents.toInt() and POLLERR != 0)
@@ -168,19 +204,19 @@ class BrokerPairTest {
         }
     }
 
-    @Test fun cancelAndConsumerLossCloseActiveUpstream() = session { api, id ->
+    @Test fun cancelAndConsumerLossCloseActiveUpstream() = session { api, value ->
         for (explicit in listOf(true, false)) {
-            val req = request(id, "stall-$explicit")
+            val req = request(value, "stall-$explicit")
             api.submit(req).use {
                 send(it, "stall")
                 assertEquals("{\"type\":\"text\",\"text\":\"started\"}\n", read(it, firstFrame = true))
                 if (explicit) {
-                    api.cancel(1, id, req.requestId)
+                    api.cancel(1, value.sessionId, req.requestId)
                     assertEquals("", read(it))
                 } else it.outputRead!!.close()
             }
             // The serial upstream answers this only after observing the previous socket close.
-            api.submit(request(id, "check-$explicit")).use {
+            api.submit(request(value, "check-$explicit")).use {
                 send(it, "check")
                 assertTrue(read(it).startsWith("{\"type\":\"text\",\"text\":\"closed\"}\n"))
             }
@@ -189,21 +225,25 @@ class BrokerPairTest {
 
     @Test fun ownerProcessDeathRetiresSessionAndStopsStalledRequest() {
         bound(ComponentName(context, OwnerService::class.java)) { owner ->
-            session(owner) { api, id ->
-                api.submit(request(id, "death")).use {
+            session(owner) { api, value ->
+                api.submit(request(value, "death")).use {
                     send(it, "stall")
                     assertTrue(read(it, firstFrame = true).contains("started"))
                     val data = Parcel.obtain()
                     try { assertTrue(owner.transact(OwnerService.EXIT, data, null, IBinder.FLAG_ONEWAY)) }
                     finally { data.recycle() }
                     assertEquals("", read(it))
-                    denied(api.submit(request(id, "after")), Status.SESSION_EXPIRED)
+                    denied(api.submit(request(value, "after")), Status.SESSION_EXPIRED)
+                    assertNull(api.readApproval(1, value.sessionId))
                 }
                 // Keep the original service binding alive so teardown cannot mask a leaked call.
                 val fresh = api.openSession(1, Binder())
                 assertEquals(Status.OK.ordinal, fresh.statusCode)
                 try {
-                    api.submit(request(fresh.sessionId, "verify-death")).use {
+                    val approval = checkNotNull(api.readApproval(1, fresh.sessionId))
+                    assertNotEquals(value.grantId, approval.grantId)
+                    denied(api.submit(request(approval, "old", grant = value.grantId)))
+                    api.submit(request(approval, "verify-death")).use {
                         send(it, "check")
                         assertTrue(read(it).startsWith("{\"type\":\"text\",\"text\":\"closed\"}\n"))
                     }

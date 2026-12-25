@@ -4,6 +4,7 @@ import cz.trety.seed.bridge.*
 import cz.trety.seed.broker.*
 import cz.trety.seed.ipc.InferenceRequest
 import cz.trety.seed.ipc.InferenceStream
+import cz.trety.seed.ipc.SessionRegistry
 import java.io.File
 import java.net.ProtocolFamily
 import java.net.SocketAddress
@@ -73,12 +74,19 @@ internal fun hostBridgeExchange() {
     val clock = { System.nanoTime() / 1000000 }
     val deadline = clock() + 20000
     val store = InferenceGrantStore(clock)
-    val grant = store.issue(42, "s", "openrouter", "test-model", deadline, 1, 8, 8, 1)!!
+    val sessions = SessionRegistry(clock)
     try {
+        val id = checkNotNull(sessions.open(42, { {} }))
+        assertNull(sessions.approval(42, id))
+        assertTrue(store.approve(42, id, "test-model", 32768, deadline, 1, 8, 8, 1) { value, revoke ->
+            sessions.attach(42, value, revoke)
+        })
+        val approval = checkNotNull(sessions.approval(42, id))
+        assertTrue(approval.validFor(id, clock()))
         unixListener(socket.path).use { listener ->
             listener.configureBlocking(false)
             FixtureUpstream().use { upstream ->
-                ProviderBroker(store, { uid, session -> uid == 42 && session == "s" }, upstream.client(), clock = clock).use { broker ->
+                ProviderBroker(store, sessions::owns, upstream.client(), clock = clock).use { broker ->
                     fun submit(r: InferenceRequest): NativeCall? {
                         val req = BrokerRequest(r.sessionId, r.requestId, r.grantId, r.providerId, r.modelId,
                             r.inputBytes.toInt(), r.outputBytes.toInt(), r.timeoutMillis)
@@ -95,8 +103,9 @@ internal fun hostBridgeExchange() {
                     }
                     val child = builder.start()
                     try {
-                        val engine = BridgeEngine("s", listOf(ApprovedModel("test-model", 32768, 8, grant)),
-                            deadline, clock, child::isAlive, ::submit, { broker.cancel(42, it.sessionId, it.requestId) })
+                        val model = with(approval) { ApprovedModel(modelId, contextWindow, maxTokens, grantId) }
+                        val engine = BridgeEngine(id, listOf(model), approval.expiresAtElapsed, clock,
+                            child::isAlive, ::submit, { broker.cancel(42, it.sessionId, it.requestId) })
                         var served = 0
                         while (child.isAlive && clock() < deadline) {
                             val peer = listener.accept()
@@ -108,12 +117,14 @@ internal fun hostBridgeExchange() {
                         assertTrue("CLI timeout", child.waitFor(1, TimeUnit.SECONDS))
                         assertEquals("CLI failed after $served connections", 0, child.exitValue())
                         assertEquals(2, served)
-                        assertEquals(1, store.chargedRequests(grant))
+                        assertEquals(1, store.chargedRequests(approval.grantId))
+                        assertTrue(sessions.close(42, id))
+                        assertNull(sessions.approval(42, id))
                     } finally {
                         cleanup(child)
                     }
                 }
             }
         }
-    } finally { home.deleteRecursively() }
+    } finally { sessions.shutdown(); home.deleteRecursively() }
 }

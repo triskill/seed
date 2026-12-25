@@ -9,12 +9,12 @@ import java.nio.file.Files
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Opt-in only. Anonymous host pipes stand in for the future companion bridge, NOT Binder. */
+/** Opt-in only. Neither host pipes nor the Unix bridge exercise Android Binder. */
 class PinnedExchangeTest {
     @Test fun cliUsesNativeBridgeOverUnixSocket() = hostBridgeExchange()
 
     @Test fun realPiAdapterExchangesFramesWithNativeBroker() {
-        val tests = File(System.getProperty("seed.adapter"))
+        val tests = File(requireNotNull(System.getProperty("seed.adapter")))
         val home = Files.createTempDirectory("seed-bridge").toFile()
         val timer = Executors.newSingleThreadScheduledExecutor()
         try {

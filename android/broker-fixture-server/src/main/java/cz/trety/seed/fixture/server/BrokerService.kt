@@ -23,26 +23,26 @@ class BrokerService : Service() {
 
 private class FixtureHandler(private val live: (Int, String) -> Boolean) : InferenceHandler {
     private val grants = InferenceGrantStore(SystemClock::elapsedRealtime)
-    private val issued = mutableMapOf<Pair<Int, String>, String>()
     private var upstream: FixtureUpstream? = null
     private var handler: BrokerInferenceHandler? = null
     private var closed = false
 
+    // The disposable service alone auto-approves its synthetic model. Neither lookup nor
+    // submission creates authority. A real grant must instead require trusted approval.
+    override fun opened(uid: Int, session: String, expiresAtElapsed: Long,
+        attach: (SessionApproval, () -> Unit) -> Boolean) {
+        val expires = minOf(expiresAtElapsed, SystemClock.elapsedRealtime() + 60000)
+        check(grants.approve(uid, session, "test-model", 32768, expires,
+            requests = 12, maxTokens = 8, tokens = 96, concurrency = 2, attach = attach))
+    }
+
     @Synchronized override fun submit(uid: Int, request: InferenceRequest): InferenceChannel {
-        val session = request.sessionId
-        if (closed || !live(uid, session) || request.grantId != "fixture") return InferenceChannel(Status.DENIED)
-        issued.keys.removeAll { !live(it.first, it.second) }
-        val grant = issued.getOrPut(uid to session) {
-            grants.issue(uid, session, "openrouter", "test-model", SystemClock.elapsedRealtime() + 60000,
-                requests = 12, maxTokens = 8, tokens = 96, concurrency = 2) ?: return InferenceChannel(Status.DENIED)
-        }
+        if (closed || !live(uid, request.sessionId)) return InferenceChannel(Status.DENIED)
         // Initialize only for verified calls on a Binder thread, never the main thread.
         val peer = upstream ?: FixtureUpstream().also { upstream = it }
         val real = handler ?: BrokerInferenceHandler(ProviderBroker(grants, live, peer.client(),
             clock = SystemClock::elapsedRealtime)).also { handler = it }
-        return real.submit(uid, with(request) {
-            InferenceRequest(version, session, requestId, grant, providerId, modelId, inputBytes, outputBytes, timeoutMillis)
-        })
+        return real.submit(uid, request)
     }
 
     @Synchronized override fun cancel(uid: Int, session: String, request: String) {
