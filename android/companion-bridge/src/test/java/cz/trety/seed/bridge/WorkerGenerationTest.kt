@@ -33,14 +33,16 @@ class WorkerGenerationTest {
     }
 
     private fun assertClosed(owner: WorkerGeneration = generation) {
-        assertNull(owner.launch { fail("spawned after admission closed"); null })
+        var spawned = false
+        assertNull(owner.launch { spawned = true; null })
+        assertFalse("spawned after admission closed", spawned)
     }
 
     @Test fun emptyGenerationStillNeedsExplicitRetirement() {
         assertEquals(WorkerGeneration.State.ACCEPTING, generation.state)
-        assertTrue(generation.retire(2000)); assertClosed()
+        assertSame(Retirement.Confirmed, generation.retire(2000)); assertClosed()
         assertEquals(WorkerGeneration.State.CONFIRMED, generation.state)
-        assertTrue(generation.retire(2000))
+        assertSame(Retirement.Confirmed, generation.retire(2000))
     }
 
     @Test(timeout = 10000) fun reservationPinsDrainAndLateProcessIsReapedButNeverPublished() {
@@ -53,14 +55,14 @@ class WorkerGenerationTest {
         }
         try {
             assertTrue(spawning.await(2, TimeUnit.SECONDS))
-            assertFalse(generation.retire(10)); assertClosed()
+            assertSame(Retirement.Incomplete, generation.retire(10)); assertClosed()
             assertEquals(WorkerGeneration.State.DRAINING, generation.state)
             publish.countDown(); caller.join(2000)
             assertFalse(caller.isAlive); assertFalse(published)
             assertTrue(worker.reaping.await(2, TimeUnit.SECONDS))
-            assertFalse(generation.retire(10)); assertClosed()
+            assertSame(Retirement.Incomplete, generation.retire(10)); assertClosed()
         } finally { publish.countDown(); exit.countDown() }
-        assertTrue(generation.retire(2000))
+        assertSame(Retirement.Confirmed, generation.retire(2000))
         assertEquals(1, worker.stops.get()); assertEquals(1, worker.waits.get())
     }
 
@@ -71,29 +73,32 @@ class WorkerGenerationTest {
         assertFalse(Serializable::class.java.isInstance(handle))
         val other = WorkerGeneration { now }
         val hostHandle = other.start(host)
-        assertFalse(generation.complete(handle, sibling))
-        assertFalse(generation.complete(handle, host))
-        assertFalse(other.complete(handle, worker))
-        assertFalse(generation.complete(hostHandle, host))
+        assertSame(WorkerCompletion.Rejected, generation.complete(handle, sibling))
+        assertSame(WorkerCompletion.Rejected, generation.complete(handle, host))
+        assertSame(WorkerCompletion.Rejected, other.complete(handle, worker))
+        assertSame(WorkerCompletion.Rejected, generation.complete(hostHandle, host))
         assertEquals(0, worker.waits.get()); assertEquals(0, host.waits.get())
-        assertTrue(generation.complete(handle, worker))
-        assertFalse(generation.complete(handle, worker))
-        assertTrue(generation.retire(2000)); assertFalse(other.complete(handle, worker))
+        assertSame(WorkerCompletion.Reaped, generation.complete(handle, worker))
+        assertEquals(WorkerGeneration.State.ACCEPTING, generation.state)
+        assertSame(WorkerCompletion.Rejected, generation.complete(handle, worker))
+        assertSame(Retirement.Confirmed, generation.retire(2000))
+        assertSame(WorkerCompletion.Rejected, other.complete(handle, worker))
         assertEquals(1, worker.waits.get()); assertEquals(0, worker.stops.get())
         assertEquals(1, sibling.stops.get()); assertEquals(1, sibling.waits.get())
         assertEquals(0, host.stops.get()); assertEquals(0, host.waits.get())
         assertEquals(WorkerGeneration.State.ACCEPTING, other.state)
-        assertTrue(other.complete(hostHandle, host)); assertTrue(other.retire(2000))
+        assertSame(WorkerCompletion.Reaped, other.complete(hostHandle, host))
+        assertSame(Retirement.Confirmed, other.retire(2000))
     }
 
     @Test fun duplicateLaunchReceiptCannotTransferOwnership() {
         val worker = Fake()
         generation.start(worker)
         val other = WorkerGeneration { now }
-        assertNull(other.launch { worker }); assertFalse(other.retire(2000))
+        assertNull(other.launch { worker }); assertSame(Retirement.Uncertain, other.retire(2000))
         assertEquals(WorkerGeneration.State.UNCERTAIN, other.state)
         assertEquals(0, worker.stops.get()); assertEquals(0, worker.waits.get())
-        assertTrue(generation.retire(2000)); assertEquals(1, worker.stops.get())
+        assertSame(Retirement.Confirmed, generation.retire(2000)); assertEquals(1, worker.stops.get())
     }
 
     @Test(timeout = 10000) fun concurrentReapAndStopMustBothFinishWithoutHoldingTheMonitor() {
@@ -103,25 +108,47 @@ class WorkerGenerationTest {
             onExit = { exit.await(); WorkerExit(true, true, true) }
         }
         val handle = generation.start(worker)
-        var completed = false
+        var completed: WorkerCompletion? = null
         val caller = thread(isDaemon = true) { completed = generation.complete(handle, worker) }
         try {
             assertTrue(worker.reaping.await(2, TimeUnit.SECONDS))
-            assertFalse(generation.complete(handle, worker))
-            assertFalse(generation.retire(10)); assertClosed()
+            assertSame(WorkerCompletion.Rejected, generation.complete(handle, worker))
+            assertSame(Retirement.Incomplete, generation.retire(10)); assertClosed()
             assertTrue(worker.stopping.await(2, TimeUnit.SECONDS))
-            exit.countDown(); caller.join(2000); assertTrue(completed)
-            assertFalse(generation.retire(10)); assertClosed()
+            exit.countDown(); caller.join(2000); assertSame(WorkerCompletion.Reaped, completed)
+            assertSame(Retirement.Incomplete, generation.retire(10)); assertClosed()
         } finally { releaseStop.countDown(); exit.countDown() }
-        assertTrue(generation.retire(2000))
+        assertSame(Retirement.Confirmed, generation.retire(2000))
         assertEquals(1, worker.stops.get()); assertEquals(1, worker.waits.get())
     }
 
     @Test fun elapsedCallerDeadlineDoesNotReleaseOrRestartCleanup() {
         val worker = Fake().apply { onExit = { now = 2100L; WorkerExit(true, true, true) } }
         generation.start(worker)
-        assertFalse(generation.retire(2000)); assertClosed()
-        assertTrue(generation.retire(2000)); assertEquals(1, worker.waits.get())
+        assertSame(Retirement.Incomplete, generation.retire(2000)); assertClosed()
+        assertSame(Retirement.Confirmed, generation.retire(2000)); assertEquals(1, worker.waits.get())
+    }
+
+    @Test(timeout = 5000) fun spawnErrorReleasesReservationAndEndsUncertain() {
+        assertNull(generation.launch { throw Error("spawn failed") })
+        assertSame(Retirement.Uncertain, generation.retire(30000)); assertClosed()
+        assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
+    }
+
+    @Test(timeout = 5000) fun stopErrorStillReapsAndEndsUncertain() {
+        val worker = Fake().apply { onStop = { throw Error("stop failed") } }
+        generation.start(worker)
+        assertSame(Retirement.Uncertain, generation.retire(30000)); assertClosed()
+        assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
+        assertEquals(1, worker.waits.get())
+    }
+
+    @Test(timeout = 5000) fun waitErrorReleasesReaperAndEndsUncertain() {
+        val worker = Fake().apply { onExit = { throw Error("wait failed") } }
+        generation.start(worker)
+        assertSame(Retirement.Uncertain, generation.retire(30000)); assertClosed()
+        assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
+        assertEquals(1, worker.waits.get())
     }
 
     @Test fun lostLaunchOutcomeClosesAdmissionAndStillDrainsKnownWorkers() {
@@ -129,16 +156,16 @@ class WorkerGenerationTest {
             val owner = WorkerGeneration { now }
             val worker = Fake(); owner.start(worker)
             assertNull(owner.launch(spawn)); assertClosed(owner)
-            assertFalse(owner.retire(2000)); assertEquals(1, worker.stops.get())
+            assertSame(Retirement.Uncertain, owner.retire(2000)); assertEquals(1, worker.stops.get())
             assertEquals(WorkerGeneration.State.UNCERTAIN, owner.state)
-            assertFalse(owner.retire(2000)); assertClosed(owner)
+            assertSame(Retirement.Uncertain, owner.retire(2000)); assertClosed(owner)
         }
     }
 
     @Test fun processWithoutVerifiedLaunchReceiptIsCleanedUpButNeverAdmitted() {
         val worker = Fake(verified = false)
         assertNull(generation.launch { worker }); assertClosed()
-        assertFalse(generation.retire(2000))
+        assertSame(Retirement.Uncertain, generation.retire(2000))
         assertEquals(1, worker.stops.get()); assertEquals(1, worker.waits.get())
         assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
     }
@@ -154,9 +181,9 @@ class WorkerGenerationTest {
             val owner = WorkerGeneration { now }
             val worker = Fake().apply(change); val sibling = Fake()
             owner.start(worker); owner.start(sibling)
-            assertFalse(owner.retire(2000)); assertClosed(owner)
+            assertSame(Retirement.Uncertain, owner.retire(2000)); assertClosed(owner)
             assertEquals(WorkerGeneration.State.UNCERTAIN, owner.state)
-            assertFalse(owner.retire(2000))
+            assertSame(Retirement.Uncertain, owner.retire(2000))
             assertEquals(1, worker.stops.get()); assertEquals(1, worker.waits.get())
             assertEquals(1, sibling.stops.get()); assertEquals(1, sibling.waits.get())
         }
@@ -165,9 +192,10 @@ class WorkerGenerationTest {
     @Test fun unconfirmedNaturalExitCannotBeCorrectedByAnotherCompletion() {
         val worker = Fake().apply { onExit = { WorkerExit(true, false, true) } }
         val handle = generation.start(worker)
-        assertFalse(generation.complete(handle, worker)); assertClosed()
+        assertSame(WorkerCompletion.Uncertain, generation.complete(handle, worker)); assertClosed()
         worker.onExit = { WorkerExit(true, true, true) }
-        assertFalse(generation.complete(handle, worker)); assertFalse(generation.retire(2000))
+        assertSame(WorkerCompletion.Rejected, generation.complete(handle, worker))
+        assertSame(Retirement.Uncertain, generation.retire(2000))
         assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
     }
 }
