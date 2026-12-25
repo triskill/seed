@@ -1,6 +1,5 @@
 package cz.trety.seed.bridge
 
-import android.content.Context
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
@@ -16,7 +15,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
-import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -29,7 +28,8 @@ internal class CleanBindFailure : IOException()
 /** Companion side only. A trusted launch owner supplies an already verified remote endpoint,
  * its session and native approvals. It must retire that session and confirm awaitStopped before
  * replacement. No Android service is registered or started here. */
-class CompanionBridge private constructor(
+internal class CompanionBridge private constructor(
+    private val runtime: RuntimeDirectory,
     val socketFile: File, private val api: IProviderInference, private val session: String,
     models: List<ApprovedModel>, private val expiresAt: Long,
 ) : Closeable {
@@ -42,8 +42,9 @@ class CompanionBridge private constructor(
         SynchronousQueue(), { r -> Thread(r, "companion-call").apply { isDaemon = true } })
     private lateinit var listener: Thread
     private var listenerClean = false
+    private val peerFailure = AtomicBoolean()
     internal val listening get() = !stopped && listener.isAlive
-    internal val cleanupFailed get() = !listener.isAlive && (!listenerClean || socketFile.exists())
+    internal val cleanupFailed get() = peerFailure.get() || (!listener.isAlive && (!listenerClean || !runtime.empty()))
     private fun alive() = !stopped && api.asBinder().isBinderAlive && SystemClock.elapsedRealtime() < expiresAt
 
     private fun submit(request: InferenceRequest): NativeCall? {
@@ -62,31 +63,38 @@ class CompanionBridge private constructor(
         val poll = StructPollfd().apply { fd = bound.fileDescriptor; events = POLLIN.toShort() }
         val descriptors = arrayOf(poll)
         try {
-            while (alive() && socketFile.exists()) {
+            while (alive() && runtime.intact()) {
                 try {
                     if (Os.poll(descriptors, 200) == 0) continue
                 } catch (e: ErrnoException) { if (e.errno == EINTR) continue else break }
                 if (poll.revents.toInt() and POLLIN == 0) break
                 val peer = server.accept()
+                var admitted = false
                 try {
-                    if (peer.peerCredentials.uid != Process.myUid() || !alive()) {
-                        peer.close()
-                        continue
-                    }
+                    if (peer.peerCredentials.uid != Process.myUid() || !alive()) continue
                     workers.execute {
-                        try { peer.use { engine.serve(DescriptorIO(it.fileDescriptor, it.fileDescriptor)) } }
-                        catch (_: Exception) { /* disconnect or rejected IO; never log peer data */ }
+                        try { engine.serve(DescriptorIO(peer.fileDescriptor, peer.fileDescriptor)) }
+                        catch (_: Exception) { /* never log peer data */ }
+                        finally { closePeer(peer) }
                     }
-                } catch (_: RejectedExecutionException) { peer.close() }
-                catch (_: IOException) { peer.close() }
+                    admitted = true
+                } catch (_: RejectedExecutionException) { /* saturated */ }
+                catch (_: IOException) { /* disconnected */ }
+                finally { if (!admitted) closePeer(peer) }
             }
         } catch (_: Exception) {
             // Fail closed on listener loss. Session recovery belongs to the owner.
         } finally {
             close()
-            val serverClosed = runCatching { server.close() }.isSuccess
-            val boundClosed = runCatching { bound.close() }.isSuccess
-            listenerClean = cleanup(socketFile) && serverClosed && boundClosed
+            val removed = runtime.release()
+            listenerClean = closeSocket(bound) && removed
+        }
+    }
+
+    private fun closePeer(peer: LocalSocket) {
+        if (!closeSocket(peer)) {
+            peerFailure.set(true)
+            close()
         }
     }
 
@@ -99,36 +107,46 @@ class CompanionBridge private constructor(
         listener.join(timeoutMillis)
         fun remaining() = maxOf(0, end - SystemClock.elapsedRealtime())
         return !listener.isAlive && workers.awaitTermination(remaining(), TimeUnit.MILLISECONDS) &&
-            ipc.awaitStopped(remaining()) && listenerClean && !socketFile.exists()
+            ipc.awaitStopped(remaining()) && !cleanupFailed
     }
 
     companion object {
-        fun start(context: Context, api: IProviderInference, session: String, models: List<ApprovedModel>,
+        fun start(runtime: RuntimeDirectory, api: IProviderInference, session: String, models: List<ApprovedModel>,
             expiresAtElapsed: Long): CompanionBridge {
             check(Build.VERSION.SDK_INT >= 30 && api.asBinder().isBinderAlive)
-            val dir = Files.createTempDirectory(context.noBackupFilesDir.toPath(), "pb-").toFile()
-            val socket = File(dir, "bridge.sock")
+            val socket = runtime.prepare()
             val bound = LocalSocket()
+            var didBind = false
             try {
-                val bridge = CompanionBridge(socket, api, session, models, expiresAtElapsed)
-                require(socket.absolutePath.toByteArray().size <= 107)
-                Os.chmod(dir.path, 448) // 0700, never expose a TCP or abstract socket
+                val bridge = CompanionBridge(runtime, socket, api, session, models, expiresAtElapsed)
                 bound.bind(LocalSocketAddress(socket.path, LocalSocketAddress.Namespace.FILESYSTEM))
+                didBind = true
+                check(S_ISSOCK(Os.lstat(socket.path).st_mode))
+                runtime.claim()
                 Os.chmod(socket.path, 384) // 0600
+                check(runtime.intact())
+                // LocalServerSocket borrows the descriptor; retain and close its LocalSocket owner.
                 val server = LocalServerSocket(bound.fileDescriptor)
                 nonblocking(bound.fileDescriptor)
                 bridge.listener = thread(name = "companion-listener", isDaemon = true) { bridge.listen(bound, server) }
                 return bridge
             } catch (e: Exception) {
-                val closed = runCatching { bound.close() }.isSuccess
-                if (cleanup(socket) && closed) throw CleanBindFailure()
+                val removed = if (didBind) runtime.release() else runtime.empty()
+                if (closeSocket(bound) && removed) throw CleanBindFailure()
                 throw e
             }
         }
 
-        private fun cleanup(socket: File) = runCatching {
-            Files.deleteIfExists(socket.toPath())
-            Files.deleteIfExists(socket.toPath().parent!!) // no recursive removal
+        private fun closeSocket(socket: LocalSocket) = runCatching {
+            val fd = socket.fileDescriptor
+            try {
+                socket.close()
+            } finally {
+                // Some Android implementations treat an accepted fd as borrowed.
+                // Only this thread owns it; never close an already invalidated fd.
+                if (fd?.valid() == true) Os.close(fd)
+            }
+            check(fd?.valid() != true)
         }.isSuccess
     }
 }

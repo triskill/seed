@@ -13,6 +13,10 @@ class CompanionSessionOwnerTest {
         SessionApproval(version, session, "native-grant", "vendor/model", 100, tokens, 200L)
 
     private inner class Fake : SessionBackend, OwnedSocket {
+        override val directory = File("runtime")
+        var abandoned = false
+        override fun abandon() { abandoned = true }
+        override fun destroy() = true
         override val uid = 42
         @Volatile override var alive = true
         @Volatile override var listening = true
@@ -79,7 +83,11 @@ class CompanionSessionOwnerTest {
         assertEquals(file, owner.start(2000)); assertNull(owner.start(100))
         assertFalse(owner.stop(20)); assertTrue(retired.await(2, TimeUnit.SECONDS)); assertEquals(0L, closed.count)
         release.countDown(); assertFalse(owner.stop(20)); assertNull(owner.start(100))
-        terminated.countDown(); assertTrue(owner.stop(2000)); assertEquals(file, owner.start(2000)); assertTrue(owner.stop(2000))
+        assertFalse(owner.destroy())
+        terminated.countDown(); assertTrue(owner.stop(2000)); assertNull(owner.start(2000))
+        assertEquals(directory, owner.directory)
+        assertEquals(file, owner.start(2000, previousWorkersStopped = true)); assertTrue(owner.stop(2000))
+        assertTrue(owner.destroy()); assertNull(owner.start(2000, previousWorkersStopped = true))
     }
 
     @Test fun lossOrExpiryAutomaticallyRetires() {
@@ -110,7 +118,9 @@ class CompanionSessionOwnerTest {
         cleanupFailed = true
         assertEquals(file, owner.start(2000))
         assertFalse(owner.stop(2000)); assertEquals(0L, retired.count)
-        assertNull(owner.start(2000))
+        assertTrue(abandoned)
+        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertFalse(owner.destroy())
     }
 
     @Test fun unknownBindCleanupCannotBeTreatedAsStopped() = with(Fake()) {
@@ -118,7 +128,8 @@ class CompanionSessionOwnerTest {
         assertNull(owner.start(2000))
         assertFalse(owner.stop(2000))
         assertEquals(0L, retired.count)
-        assertNull(owner.start(2000))
+        assertNull(owner.start(2000, previousWorkersStopped = true))
+        assertFalse(owner.destroy())
         assertEquals(1, opens)
     }
 

@@ -126,21 +126,42 @@ class BrokerPairTest {
             }
             bytes.toString("UTF-8")
         }
-        val paths = mutableSetOf<String>()
-        repeat(2) {
+        val directory = owner.directory
+        val endpoint = java.io.File(directory, "bridge.sock")
+        fun generation(generation: Int) {
             try {
-                val path = checkNotNull(owner.start(5000)).path
-                assertTrue(paths.add(path))
+                if (generation > 0) assertNull(owner.start(100))
+                // No guest workers in this disposable fixture.
+                val path = checkNotNull(owner.start(5000, previousWorkersStopped = generation > 0)).path
+                assertEquals(endpoint.path, path)
                 assertNull(owner.start(100))
                 assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange(path, "SEED1 LIST\n"))
                 val body = """{"messages":[{"role":"user","content":"hello"}]}"""
                 assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
                     exchange(path, "SEED1 CALL test-model ${body.length}\n$body"))
+                LocalSocket().use { stale ->
+                    stale.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
+                    stale.soTimeout = 5000
+                    assertTrue(owner.stop(5000))
+                    try {
+                        assertEquals(0, Os.read(stale.fileDescriptor, ByteArray(1), 0, 1))
+                    } catch (e: android.system.ErrnoException) {
+                        // A queued connection may be reset rather than cleanly closed.
+                        assertEquals(ECONNRESET, e.errno)
+                    }
+                }
             } finally {
                 assertTrue(owner.stop(5000))
-                assertTrue(paths.none { java.io.File(it).exists() })
+                assertTrue(directory.isDirectory)
+                assertFalse(endpoint.exists())
+                assertThrows(java.io.IOException::class.java) { exchange(endpoint.path, "SEED1 LIST\n") }
             }
         }
+        val result = runCatching { repeat(3, ::generation) }
+        val clean = owner.stop(5000) && owner.destroy()
+        result.getOrThrow()
+        assertTrue(clean)
+        assertFalse(directory.exists())
     }
 
     @Test fun lookupCannotRenewOrExtendNativeApproval() = session { api, value ->

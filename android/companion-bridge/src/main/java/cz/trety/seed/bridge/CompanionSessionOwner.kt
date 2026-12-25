@@ -11,6 +11,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 internal interface SessionBackend {
+    val directory: File
+    fun destroy(): Boolean
+    fun abandon()
     val uid: Int
     val alive: Boolean
     fun elapsed(): Long
@@ -28,6 +31,10 @@ internal interface OwnedSocket {
 }
 
 private class AndroidBackend(private val context: Context, private val api: IProviderInference) : SessionBackend {
+    private val runtime = RuntimeDirectory(context.noBackupFilesDir)
+    override val directory = runtime.directory
+    override fun destroy() = runtime.destroy()
+    override fun abandon() = runtime.abandon()
     private val token = Binder()
     override val uid = Process.myUid()
     override val alive get() = api.asBinder().isBinderAlive
@@ -35,7 +42,7 @@ private class AndroidBackend(private val context: Context, private val api: IPro
     override fun open(): IpcResult = api.openSession(Limits.VERSION, token)
     override fun read(id: String): SessionApproval? = api.readApproval(Limits.VERSION, id)
     override fun bind(id: String, model: ApprovedModel, expires: Long): OwnedSocket {
-        val bridge = CompanionBridge.start(context, api, id, listOf(model), expires)
+        val bridge = CompanionBridge.start(runtime, api, id, listOf(model), expires)
         return object : OwnedSocket {
             override val file = bridge.socketFile
             override val listening get() = bridge.listening
@@ -59,11 +66,25 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     private val lock = Any()
     private var current: Generation? = null
 
-    fun start(timeoutMillis: Long): File? {
+    val directory: File get() = backend.directory
+    private var finished = false
+    private var used = false
+
+    /** Final runtime teardown, never session retirement. Failure also forbids reuse. */
+    fun destroy(): Boolean = synchronized(lock) {
+        if (finished || current != null) return false
+        finished = true
+        backend.destroy()
+    }
+
+    /** The trusted runtime must reap all previous guest callers before rebinding:
+     * same-UID peers can reconnect to a fixed address regardless of grant generation. */
+    fun start(timeoutMillis: Long, previousWorkersStopped: Boolean = false): File? {
         require(timeoutMillis in 1..30000)
         val started = backend.elapsed()
         val generation = synchronized(lock) {
-            if (current != null) return null
+            if (finished || current != null || (used && !previousWorkersStopped)) return null
+            used = true
             Generation(started, timeoutMillis).also { current = it }
         }
         thread(name = "companion-session", isDaemon = true) { generation.run() }
@@ -148,6 +169,7 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                 } catch (_: Exception) {
                     // Unconfirmed cleanup permanently prevents replacement.
                 } finally {
+                    if (!clean) runCatching { backend.abandon() }
                     done.countDown()
                 }
             }
