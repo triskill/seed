@@ -24,8 +24,10 @@ internal interface SessionBackend {
     fun retire(id: String): Boolean
 }
 
-/** Captured by the trusted launcher for one published attempt. Never retarget a late
- * launch or completion to whichever session happens to be current. */
+/** Capture once after publication for one serving attempt. Never retarget late work.
+ * The trusted launcher must create exactly one receipt per process and return it only
+ * to that attempt. First claim wins, not first reservation: sharing a receipt or wrapping
+ * the same process twice defeats attribution. The generation checks object identity only. */
 internal interface SessionWorkers {
     fun launch(spawn: () -> OwnedWorker?): WorkerGeneration.Handle?
     fun complete(handle: WorkerGeneration.Handle, worker: OwnedWorker): WorkerCompletion
@@ -69,7 +71,8 @@ private class AndroidBackend(context: Context, private val api: IProviderInferen
 }
 
 /** One per companion process, with an already verified binding. Only successful stop releases
- * ownership, even after failed startup. A stuck Binder transaction pins its generation. */
+ * ownership, even after failed startup. An unconfirmed initial attempt pins the binding
+ * for the life of the process; backend recovery alone cannot authorize replacement. */
 class CompanionSessionOwner internal constructor(private val backend: SessionBackend) {
     internal constructor(context: Context, api: IProviderInference, bound: () -> Boolean) :
         this(AndroidBackend(context.applicationContext, api, bound))
@@ -83,18 +86,18 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     private var next = Attempt.INITIAL
     @Volatile private var detached = false
 
+    /** Null unless serving. Capture after the session is published and before spawning. */
     internal val workers: SessionWorkers? get() = synchronized(lock) { current }?.takeIf { it.serving() }
 
-    /** Binding worker only. Block new sessions before awaiting actual retirement.
-     * A stalled worker pins the binding; stop callers keep their own deadlines. */
+    /** Binding worker only. Detach is terminal even on timeout. A blocked process or
+     * Binder transaction retains ownership but must not prevent the binding worker returning. */
     internal fun detach(): Boolean {
         val generation = synchronized(lock) {
             detached = true
             current ?: return true
         }
         generation.cancel()
-        generation.done.await()
-        if (generation.retirement !== Retirement.Confirmed) return false
+        if (!generation.done.waitFor(2000) || generation.retirement !== Retirement.Confirmed) return false
         synchronized(lock) { if (current === generation) current = null }
         return true
     }
@@ -236,12 +239,9 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                     val stopped = runCatching {
                         while (socket?.awaitStopped() == false) Thread.sleep(100)
                     }.isSuccess
-                    // A caller timeout never transfers ownership. Observe the same drain
-                    // until it has a terminal result, even if another cleanup failed.
-                    var result = workers.retire(30000)
-                    while (result === Retirement.Incomplete && !Thread.currentThread().isInterrupted) {
-                        result = workers.retire(30000)
-                    }
+                    // This is the session's cleanup budget, independent of caller waits.
+                    // A drain still incomplete at the deadline permanently forbids reuse.
+                    val result = workers.retire(30000)
                     retirement = if (result === Retirement.Confirmed && localKnown && signalled && stopped &&
                         (remoteClean || !backend.alive)) Retirement.Confirmed else Retirement.Uncertain
                 } catch (_: Exception) {

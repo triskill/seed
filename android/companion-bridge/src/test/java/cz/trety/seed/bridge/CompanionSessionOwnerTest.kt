@@ -89,6 +89,49 @@ class CompanionSessionOwnerTest {
         assertNull(owner.replace(2000)); assertEquals(1, opens); assertTrue(abandoned)
     }
 
+    @Test fun failedInitialOpenWithLostReplyPinsBindingEvenAfterBackendRecovers() = with(Fake()) {
+        onOpen = { error("reply lost after open") }
+        assertNull(owner.start(2000)); assertFalse(owner.stop(2000)); assertTrue(abandoned)
+        onOpen = {}; terminated.countDown()
+        repeat(3) {
+            assertFalse(owner.stop(2000)); assertNull(owner.start(2000)); assertNull(owner.replace(2000))
+        }
+        assertFalse(owner.detach()); assertFalse(owner.destroy()); assertEquals(1, opens)
+    }
+
+    @Test(timeout = 10000) fun detachReturnsFalseWhileWorkerRemainsBlockedAndNeverReopens() = with(Fake()) {
+        terminated.countDown(); assertEquals(file, owner.start(2000))
+        val worker = Worker()
+        assertNotNull(workers.launch { worker })
+        val result = AtomicReference<Boolean>()
+        val caller = thread(isDaemon = true) { result.set(owner.detach()) }
+        try {
+            assertTrue(worker.waiting.await(2, TimeUnit.SECONDS)); assertFalse(serving())
+            caller.join(4000); assertFalse("detach stuck on worker", caller.isAlive)
+            assertEquals(false, result.get()); assertFalse(owner.stop(20)); assertFalse(owner.destroy())
+            assertNull(owner.replace(2000)); assertEquals(1, opens)
+        } finally { worker.exit.countDown() }
+        assertTrue(owner.stop(2000)); assertEquals(1, worker.waits.get())
+        assertNull(owner.start(2000)); assertNull(owner.replace(2000)); assertEquals(1, opens)
+    }
+
+    @Test(timeout = 10000) fun workerDrainClosesAdmissionBeforeBrokerRetirementFinishes() = with(Fake()) {
+        val release = CountDownLatch(1); val entered = CountDownLatch(1)
+        var servingAtRetire = true
+        onRetire = { servingAtRetire = serving(); entered.countDown(); release.await(); true }
+        terminated.countDown(); assertEquals(file, owner.start(2000))
+        val attempt = workers
+        val worker = Worker().apply { resolved = false; exit.countDown() }
+        val handle = checkNotNull(attempt.launch { worker })
+        try {
+            assertSame(WorkerCompletion.Uncertain, attempt.complete(handle, worker))
+            assertFalse(serving()); assertNull(owner.workers)
+            assertTrue(entered.await(2, TimeUnit.SECONDS)); assertFalse(servingAtRetire)
+            assertNull(owner.replace(2000)); assertEquals(1, opens)
+        } finally { release.countDown() }
+        assertFalse(owner.stop(2000)); assertTrue(abandoned)
+    }
+
     @Test(timeout = 10000) fun brokerRetirementDoesNotReleaseBlockedWorkerOrAdmitAnotherLaunch() = with(Fake()) {
         terminated.countDown(); assertEquals(file, owner.start(2000))
         val attempt = workers

@@ -129,6 +129,56 @@ class WorkerGenerationTest {
         assertSame(Retirement.Confirmed, generation.retire(2000)); assertEquals(1, worker.waits.get())
     }
 
+    @Test fun failedEnrollmentMustNotConfirmAnUnreapedLaunch() {
+        // Fault the actual collection write, including a failure after partial insertion.
+        for (inserted in listOf(false, true)) {
+            val owner = WorkerGeneration { now }
+            val worker = Fake()
+            val field = WorkerGeneration::class.java.getDeclaredField("active")
+            field.isAccessible = true
+            field.set(owner, object : LinkedHashSet<Any>() {
+                override fun add(element: Any): Boolean {
+                    if (inserted) super.add(element)
+                    throw OutOfMemoryError("enroll")
+                }
+            })
+            var spawned = false
+            assertNull(owner.launch { spawned = true; worker })
+            assertSame(Retirement.Uncertain, owner.retire(1000)); assertClosed(owner)
+            assertFalse(spawned)
+        }
+    }
+
+    @Test(timeout = 5000) fun failedStopThreadConstructionCannotStrandTheDrainOrItsSiblings() {
+        val first = Fake(); val second = Fake()
+        generation.start(first); generation.start(second)
+        val failures = AtomicInteger()
+        val fault = object : InheritableThreadLocal<String>() {
+            override fun childValue(parentValue: String): String {
+                if (failures.getAndIncrement() == 0) throw Error("thread construction")
+                return parentValue
+            }
+        }
+        fault.set("inject")
+        try { generation.beginRetirement() } finally { fault.remove() }
+        assertSame(Retirement.Uncertain, generation.retire(1000)); assertClosed()
+        assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
+        assertEquals(1, first.stops.get()); assertEquals(1, first.waits.get())
+        assertEquals(1, second.stops.get()); assertEquals(1, second.waits.get())
+        assertSame(Retirement.Uncertain, generation.retire(1000))
+    }
+
+    @Test(timeout = 5000) fun permanentStopThreadFailureIsTerminalNotAnUnscheduledWait() {
+        generation.start(Fake()); generation.start(Fake())
+        val fault = object : InheritableThreadLocal<String>() {
+            override fun childValue(parentValue: String): String = throw Error("no threads")
+        }
+        fault.set("inject")
+        try { generation.beginRetirement() } finally { fault.remove() }
+        assertSame(Retirement.Uncertain, generation.retire(1000)); assertClosed()
+        assertEquals(WorkerGeneration.State.UNCERTAIN, generation.state)
+    }
+
     @Test(timeout = 5000) fun spawnErrorReleasesReservationAndEndsUncertain() {
         assertNull(generation.launch { throw Error("spawn failed") })
         assertSame(Retirement.Uncertain, generation.retire(30000)); assertClosed()
