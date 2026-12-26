@@ -110,6 +110,12 @@ Seed has two **direct-native** runtime lanes and no QEMU guest mode:
 - local development: x86_64 Android AVD, x86_64 PRoot and x86_64 Alpine;
 - phone acceptance: ARM64 Android, ARM64 PRoot and ARM64 Alpine.
 
+Both images include Bash and curl for worker commands and `rg` and `fd` for Pi.
+Pi uses only the packaged helpers, not downloaded or cached copies. Rebuild the
+runtime after changing these tools; rebuilding the APK alone reuses the old image.
+For an existing workspace, use the preserving Restore flow rather than clearing
+app data. Run `bash scripts/tests/runtime-tools-test.sh` for host checks.
+
 Only one generated ABI/rootfs bundle is retained at a time, so switch lanes by
 rebuilding the runtime. On an x86_64 Linux host, the local workflow is:
 

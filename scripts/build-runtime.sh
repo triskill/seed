@@ -270,6 +270,7 @@ echo "→ preparing build context (backend + webapp + requirements.txt)"
 mkdir -p "$BUILD_DIR/ctx"
 cp -r "$REPO_ROOT/backend" "$BUILD_DIR/ctx/backend"
 cp -r "$REPO_ROOT/webapp" "$BUILD_DIR/ctx/webapp"
+cp "$REPO_ROOT/scripts/pi-tools-manager.mjs" "$BUILD_DIR/ctx/"
 
 # Generate the requirements list. `uv pip compile` reads the
 # pyproject (not the .venv), so the resolved versions are
@@ -317,13 +318,22 @@ cat > "$BUILD_DIR/ctx/Dockerfile" <<'DOCKERFILE'
 #   - base image: selected by ALPINE_BASE_IMAGE (must match ALPINE_URL)
 #   - pi: @earendil-works/pi-coding-agent <exact version> (run `npm view` to check)
 # Last bumped: 2026-09-30, pi 0.84.2, alpine 3.22.5 (Node >=22.19.0).
-# Full digest pinning is a v0.2 follow-up.
+# Pin the multi-platform index, not just the tag or unrelated minirootfs.
 ARG ALPINE_BASE_IMAGE=alpine:3.22.5
-FROM ${ALPINE_BASE_IMAGE}
+FROM ${ALPINE_BASE_IMAGE}@sha256:14358309a308569c32bdc37e2e0e9694be33a9d99e68afb0f5ff33cc1f695dce
 RUN apk add --no-cache --update python3 py3-pip nodejs npm git tmux vim
 # Pi 0.84.2 requires the full Node minimum, not just major 22.
 RUN node -e 'const v=process.versions.node.split(".").map(Number); const min=[22,19,0]; const i=v.findIndex((n,i)=>n!==min[i]); if (i!==-1 && v[i]<min[i]) process.exit(1)'
 RUN npm install -g @earendil-works/pi-coding-agent@0.84.2
+# Pi must not fetch native GitHub releases when a helper is absent. Re-review
+# the caller/export contract before accepting any upstream module change.
+RUN apk add --no-cache ripgrep=14.1.1-r0 fd=10.2.0-r0 bash curl \
+    && rg --version && fd --version && bash --version && curl --version
+COPY pi-tools-manager.mjs /tmp/
+RUN manager=/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/utils/tools-manager.js \
+    && echo "397d94cea16aa8a90c959dfe10c54397cf6aafd29b0616725bb0aac1badf24ad  $manager" | sha256sum -c - \
+    && mv /tmp/pi-tools-manager.mjs "$manager" && rm -f "$manager.map" \
+    && node --input-type=module -e 'const m = await import(process.argv[1]); for (const t of ["rg", "fd"]) if (await m.ensureTool(t) !== `/usr/bin/${t}`) process.exit(1)' "$manager"
 # Help is offline: never refresh authenticated catalogs during image build.
 RUN pi --version && pi update --help > /tmp/pi-update-help \
     && grep -Fq -- '--models' /tmp/pi-update-help && rm /tmp/pi-update-help

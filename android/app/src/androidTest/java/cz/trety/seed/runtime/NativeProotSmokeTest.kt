@@ -70,6 +70,16 @@ class NativeProotSmokeTest {
                     assert "SEED_PI_PROVIDER" not in os.environ
                     assert "SEED_PI_MODEL" not in os.environ
                     assert "OPENCODE_API_KEY" not in os.environ
+                    import subprocess
+                    import tempfile
+                    with tempfile.TemporaryDirectory() as work:
+                        with open(os.path.join(work, 'probe.txt'), 'w') as probe:
+                            probe.write('seed-helper-ok\n')
+                        result = subprocess.check_output(
+                            ['bash', '-ec', 'fd -F probe.txt | rg -q probe.txt; rg seed-helper-ok probe.txt'],
+                            cwd=work, text=True, timeout=10,
+                        )
+                        assert result.strip() == 'seed-helper-ok'
                     print("APP_DOMAIN_PROOT_ENV_OK")
                 """.trimIndent(),
             ),
@@ -157,6 +167,10 @@ class NativeProotSmokeTest {
                 try:
                     assert await manager.start()
                     assert await asyncio.to_thread(get_body) == "before"
+                    import subprocess
+                    assert subprocess.check_output([
+                        'curl', '-fsS', '--max-time', '5', 'http://127.0.0.1:17778/reload-probe',
+                    ], text=True) == 'before'
                     # Ensure the source timestamp advances on filesystems with
                     # one-second mtime resolution before asking Werkzeug to reload.
                     await asyncio.sleep(1.1)
