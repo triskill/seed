@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.Process
 import android.os.SystemClock
 import cz.trety.seed.ipc.IProviderInference
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Debug-only, one binding for the disposable client's runtime. No configurable service,
@@ -40,6 +41,13 @@ class FixtureBinding private constructor(private val context: Context) {
 
     fun connect(timeoutMillis: Long) = binding.connect(timeoutMillis)
     fun stop(timeoutMillis: Long) = binding.stop(timeoutMillis)
+
+    /** Explicit fixture attempt only after owner.stop confirmed the previous session
+     * and its managed workers. This does not account for arbitrary same-UID callers. */
+    fun replace(timeoutMillis: Long): File? {
+        if (binding.peer == null) return null
+        return sessions?.replace(timeoutMillis)
+    }
 
     /** Final runtime teardown only, after confirmed guest exit and binding cleanup. */
     fun destroy(): Boolean {

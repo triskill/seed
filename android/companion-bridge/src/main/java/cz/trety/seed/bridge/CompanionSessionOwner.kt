@@ -10,6 +10,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
+private const val RETIREMENT_MILLIS = 30_000L
+
 internal interface SessionBackend {
     val directory: File
     fun destroy(): Boolean
@@ -22,6 +24,15 @@ internal interface SessionBackend {
     fun read(id: String): SessionApproval?
     fun bind(id: String, model: ApprovedModel, expires: Long, serving: () -> Boolean): OwnedSocket
     fun retire(id: String): Boolean
+}
+
+/** Capture once after publication for one serving attempt. Never retarget late work.
+ * The trusted launcher must create exactly one receipt per process and return it only
+ * to that attempt. First claim wins, not first reservation: sharing a receipt or wrapping
+ * the same process twice defeats attribution. The generation checks object identity only. */
+internal interface SessionWorkers {
+    fun launch(spawn: () -> OwnedWorker?): WorkerGeneration.Handle?
+    fun complete(handle: WorkerGeneration.Handle, worker: OwnedWorker): WorkerCompletion
 }
 
 internal interface OwnedSocket {
@@ -62,8 +73,13 @@ private class AndroidBackend(context: Context, private val api: IProviderInferen
 }
 
 /** One per companion process, with an already verified binding. Only successful stop releases
- * ownership, even after failed startup. A stuck Binder transaction pins its generation. */
-class CompanionSessionOwner internal constructor(private val backend: SessionBackend) {
+ * ownership, even after failed startup. An unconfirmed initial attempt pins the binding
+ * for the life of the process; backend recovery alone cannot authorize replacement. */
+class CompanionSessionOwner internal constructor(private val backend: SessionBackend,
+    private val newLatch: () -> CountDownLatch = { CountDownLatch(1) },
+    private val awaitMillis: (CountDownLatch, Long) -> Boolean = { latch, millis ->
+        latch.await(millis, TimeUnit.MILLISECONDS)
+    }) {
     internal constructor(context: Context, api: IProviderInference, bound: () -> Boolean) :
         this(AndroidBackend(context.applicationContext, api, bound))
 
@@ -72,21 +88,18 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
 
     val directory: File get() = backend.directory
     private var finished = false
-    private var used = false
-    private var detached = false
+    private enum class Attempt { INITIAL, REPLACEMENT }
+    private var next = Attempt.INITIAL
+    @Volatile private var detached = false
 
-    /** Binding worker only. Block new sessions before awaiting actual retirement.
-     * A stalled worker pins the binding; stop callers keep their own deadlines. */
+    /** Null unless serving. Capture after the session is published and before spawning. */
+    internal val workers: SessionWorkers? get() = synchronized(lock) { current }?.takeIf { it.serving() }
+
+    /** Binding worker only. Observe cleanup for the full worker-drain budget, independent
+     * of shorter stop callers. Detach remains terminal even if the deadline expires. */
     internal fun detach(): Boolean {
-        val generation = synchronized(lock) {
-            detached = true
-            current ?: return true
-        }
-        generation.cancel()
-        generation.done.await()
-        if (!generation.clean) return false
-        synchronized(lock) { current = null }
-        return true
+        synchronized(lock) { detached = true }
+        return stop(RETIREMENT_MILLIS)
     }
 
     /** Final runtime teardown, never session retirement. Failure also forbids reuse. */
@@ -96,17 +109,29 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
         backend.destroy()
     }
 
-    /** The trusted runtime must reap all previous guest callers before rebinding:
-     * same-UID peers can reconnect to a fixed address regardless of grant generation. */
-    fun start(timeoutMillis: Long, previousWorkersStopped: Boolean = false): File? {
+    fun start(timeoutMillis: Long): File? = open(timeoutMillis, Attempt.INITIAL)
+
+    /** Only an explicit fixture request can start another attempt. The caller cannot
+     * provide its own retirement evidence or substitute an empty worker generation. */
+    internal fun replace(timeoutMillis: Long): File? = open(timeoutMillis, Attempt.REPLACEMENT)
+
+    private fun open(timeoutMillis: Long, attempt: Attempt): File? {
         require(timeoutMillis in 1..30000)
         val started = backend.elapsed()
         val generation = synchronized(lock) {
-            if (finished || detached || current != null || (used && !previousWorkersStopped)) return null
-            used = true
-            Generation(started, timeoutMillis).also { current = it }
+            if (finished || detached || current != null || attempt != next) return null
+            // An allocation failure has not consumed an attempt or opened a session.
+            val created = try { Generation(started, timeoutMillis) } catch (_: Throwable) { return null }
+            current = created
+            next = Attempt.REPLACEMENT
+            created
         }
-        thread(name = "companion-session", isDaemon = true) { generation.run() }
+        try {
+            thread(name = "companion-session", isDaemon = true) { generation.run() }
+        } catch (_: Throwable) {
+            generation.failedToStart()
+            return null
+        }
         val remaining = timeoutMillis - (backend.elapsed() - started)
         if (remaining > 0 && generation.ready.waitFor(remaining)) {
             generation.publish()?.let { return it }
@@ -119,50 +144,91 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
         require(timeoutMillis in 1..30000)
         val generation = synchronized(lock) { current ?: return true }
         generation.cancel()
-        if (!generation.done.waitFor(timeoutMillis) || !generation.clean) return false
+        if (!generation.done.waitFor(timeoutMillis) || generation.retirement !== Retirement.Confirmed) return false
         synchronized(lock) { if (current === generation) current = null }
         return true
     }
 
     private fun CountDownLatch.waitFor(millis: Long) = try {
-        await(millis, TimeUnit.MILLISECONDS)
+        awaitMillis(this, millis)
     } catch (_: InterruptedException) {
         Thread.currentThread().interrupt()
         false
     }
 
-    private inner class Generation(private val started: Long, private val timeout: Long) {
-        val ready = CountDownLatch(1)
-        val done = CountDownLatch(1)
-        private val cancelled = CountDownLatch(1)
-        var clean = false
+    private inner class Generation(private val started: Long, private val timeout: Long) : SessionWorkers {
+        val ready = newLatch()
+        val done = newLatch()
+        private val cancelled = newLatch()
+        private val workers = WorkerGeneration(backend::elapsed)
+        var retirement: Retirement = Retirement.Incomplete
+            private set
         @Volatile private var published = false
         private var socket: OwnedSocket? = null
         private var expires = 0L
 
-        fun cancel() {
+        fun cancel() = synchronized(lock) {
             cancelled.countDown()
             ready.countDown()
         }
 
-        private fun active() = cancelled.count != 0L && backend.authorized && backend.alive
-        private fun starting() = active() && backend.elapsed() - started in 0 until timeout
-        private fun live() = active() && backend.elapsed() < expires && socket?.listening == true
-        private fun canPublish() = live() && starting()
+        // Check the local revocation gates last: a listener or backend check can
+        // straddle cancellation and even a subsequent replacement.
+        private fun active() = backend.alive && backend.authorized &&
+            workers.state == WorkerGeneration.State.ACCEPTING && !detached && cancelled.count != 0L
+        private fun inTime() = backend.elapsed() - started in 0 until timeout
+        private fun starting() = inTime() && active()
+        private fun live() = cancelled.count != 0L && socket?.listening == true && backend.elapsed() < expires && active()
+        private fun canPublish() = live() && inTime()
+        fun serving() = published && live()
+
+        override fun launch(spawn: () -> OwnedWorker?): WorkerGeneration.Handle? {
+            if (!serving()) return null
+            val handle = workers.launch(spawn)
+            if (serving()) return handle
+            // Loss can precede the binding worker's detach or the session's next poll.
+            cancel()
+            return null
+        }
+
+        override fun complete(handle: WorkerGeneration.Handle, worker: OwnedWorker) = workers.complete(handle, worker)
 
         // The socket may already exist while bind is returning. Only the successful
         // startup caller opens admission; cancellation revokes it without waiting for close.
         fun publish(): File? {
+            if (cancelled.count == 0L) return null
             val file = socket?.file ?: return null
             if (!canPublish()) return null
-            published = true
-            return file
+            synchronized(lock) {
+                if (current !== this || detached || cancelled.count == 0L) return null
+                published = true
+                return file
+            }
+        }
+
+        // The attempt is already visible to stop/detach, but no session thread will
+        // run its finally block. Seal the empty worker set and wake those waiters.
+        fun failedToStart() {
+            cancel()
+            runCatching { workers.beginRetirement() }
+            finish(Retirement.Uncertain)
+        }
+
+        private fun finish(result: Retirement) {
+            retirement = result
+            try {
+                if (result !== Retirement.Confirmed) backend.abandon()
+            } catch (_: Throwable) {
+                // Failure to abandon an already uncertain attempt cannot permit reuse.
+            } finally {
+                done.countDown()
+            }
         }
 
         fun run() {
             var session: String? = null
             var remoteClean = true
-            var localKnown = true
+            var needsSocket = false
             try {
                 if (!starting()) return
                 remoteClean = false // A lost open reply may have created an unknown session.
@@ -178,31 +244,40 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                 if (!starting() || !approval.validFor(id, backend.elapsed())) return
                 expires = approval.expiresAtElapsed
                 val model = ApprovedModel(approval.modelId, approval.contextWindow, approval.maxTokens, approval.grantId)
+                // A failed bind can leave a listener behind without returning its handle.
+                // Only explicit proof of clean failure discharges that obligation.
+                needsSocket = true
                 try {
-                    socket = backend.bind(id, model, expires) { published && live() }
-                } catch (e: Exception) {
-                    localKnown = e is CleanBindFailure
+                    socket = backend.bind(id, model, expires, ::serving)
+                } catch (_: CleanBindFailure) {
+                    needsSocket = false
                     return
                 }
                 if (!canPublish()) return
                 ready.countDown()
                 while (!cancelled.await(100, TimeUnit.MILLISECONDS) && live()) { /* observe loss */ }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // No exception text crosses the native boundary.
             } finally {
                 cancel()
-                try {
-                    val signalled = runCatching { socket?.close() }.isSuccess
+                val outcome = try {
+                    val signalled = socket?.let { runCatching { it.close() }.isSuccess } ?: !needsSocket
+                    // Admission is closed. Neither a blocked child nor a stalled Binder
+                    // transaction may delay signalling the other side.
+                    workers.beginRetirement()
                     if (session != null) remoteClean = runCatching { backend.retire(session) }.getOrDefault(false)
-                    // A slow worker can still exit. Permanent cleanup failure throws instead.
-                    while (socket?.awaitStopped() == false) Thread.sleep(100)
-                    clean = localKnown && signalled && (remoteClean || !backend.alive)
-                } catch (_: Exception) {
-                    // Unconfirmed cleanup permanently prevents replacement.
-                } finally {
-                    if (!clean) runCatching { backend.abandon() }
-                    done.countDown()
+                    val stopped = runCatching {
+                        while (socket?.awaitStopped() == false) Thread.sleep(100)
+                    }.isSuccess
+                    // This is the session's cleanup budget, independent of caller waits.
+                    // A drain still incomplete at the deadline permanently forbids reuse.
+                    val result = workers.retire(RETIREMENT_MILLIS)
+                    if (result === Retirement.Confirmed && signalled && stopped &&
+                        (remoteClean || !backend.alive)) Retirement.Confirmed else Retirement.Uncertain
+                } catch (_: Throwable) {
+                    Retirement.Uncertain
                 }
+                finish(outcome)
             }
         }
     }
