@@ -40,6 +40,23 @@ That target validates/builds the ARM64 runtime and then installs the matching
 APK. To return to emulator development afterward, rebuild x86_64 before
 running `make run`.
 
+## Managed Pi package resolution
+
+`PiRunner` sets `SEED_MANAGED_PI_RPC=1` only in its child environment. The bundled
+Pi CLI consumes the marker at entry. In RPC mode it skips missing settings
+packages during both pre-trust discovery and reload. This does not disable
+explicit installs or change the standalone catalog updater.
+
+`scripts/patch-pi-rpc.mjs` verifies the original and patched modules against
+`scripts/pi-rpc-hashes.json`. Review both resolution sites and the unchanged
+package manager before updating Pi. The image build tests the actual modules
+with networking disabled, temporary settings, and recording installers. Run
+`bash scripts/tests/runtime-tools-test.sh` for the host checks.
+
+A backend-only update does not patch Pi inside an existing guest. Build a fresh
+runtime and test with disposable data. Do not force re-extraction of an existing
+workspace; review the Restore preservation boundaries before upgrading.
+
 ## Pi model catalog updates
 
 The image pins **Pi 0.84.2** and checks **Node >=22.19.0** before npm

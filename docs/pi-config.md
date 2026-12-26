@@ -1,5 +1,9 @@
 # Pi configuration
 
+**Configured packages:** In a newly built Seed runtime, managed chat and control processes skip missing npm and Git packages and mismatched npm versions during startup and reload. Saved entries stay in `settings.json`. Review the source before explicitly installing a package with `pi install <source>` in the Shell, then restart the affected agents. Terminal Pi commands retain their normal behavior.
+
+This is not offline mode. Installed extensions, provider calls, and model updates can still use the network. [Older runtimes](build-runtime.md#managed-pi-package-resolution) can still install packages automatically.
+
 Seed's backend launches middleman, worker, and a lazy control Pi process using the shared directory selected by `PI_CODING_AGENT_DIR` (or the Seed runtime directory). On Android, `/home/seed/.pi/agent` is a PRoot bind mount of the app-private `filesDir/linux/pi-agent` directory, outside the replaceable rootfs. The terminal uses the same mount. The directory contains native Pi `settings.json` and `auth.json`. Pi reads settings defaults when the backend starts an agent without an explicit selection; the backend does not inject default provider, model, or thinking flags or use `SEED_PI_*` as a fallback. An explicit Settings apply passes the selected provider, model, and thinking level to the chat agents and writes the native settings file.
 
 The control process uses no tools, extensions, skills, or project context. An explicitly scoped provider can use `--models provider/*` for catalog discovery without choosing a hardcoded model. Before a model is selected, startup failures of chat agents do not prevent the control endpoints from being used. To reload a catalog after changing Pi configuration from a shell, request `GET /control/v1/models?refresh=true`; this restarts the lazy control process so it rereads Pi files. `GET /control/v1/config` reads the native files on each request.

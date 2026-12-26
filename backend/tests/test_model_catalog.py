@@ -83,6 +83,7 @@ def test_fixed_command_shared_directory_credentials_and_suppressed_output(monkey
     assert seen['env']['ANTHROPIC_API_KEY'] == 'fake-anthropic'
     assert all(seen['env'][name] == f'fake-{name}' for name in new_credentials)
     assert 'SEED_RUNTIME_CAPABILITY' not in seen['env']
+    assert 'SEED_MANAGED_PI_RPC' not in seen['env']
     assert all(seen[key] == subprocess.DEVNULL for key in ('stdin', 'stdout', 'stderr'))
     assert seen['start_new_session'] and seen['close_fds']
     assert process.reaped

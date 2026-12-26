@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 assert_contains() { grep -Fq -- "$2" "$1" || fail "$3: missing '$2'"; }
 
-node --test "$SCRIPT_DIR/pi-tools-manager.test.mjs"
+node --test "$SCRIPT_DIR/pi-tools-manager.test.mjs" "$SCRIPT_DIR/patch-pi-rpc.test.mjs"
 
 # Inspect and execute the image's full Node-version gate without building it.
 python3 - "$REPO_ROOT/scripts/build-runtime.sh" <<'PY'

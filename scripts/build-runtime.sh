@@ -270,7 +270,7 @@ echo "→ preparing build context (backend + webapp + requirements.txt)"
 mkdir -p "$BUILD_DIR/ctx"
 cp -r "$REPO_ROOT/backend" "$BUILD_DIR/ctx/backend"
 cp -r "$REPO_ROOT/webapp" "$BUILD_DIR/ctx/webapp"
-cp "$REPO_ROOT/scripts/pi-tools-manager.mjs" "$BUILD_DIR/ctx/"
+cp "$REPO_ROOT/scripts/"{pi-tools-manager.mjs,patch-pi-rpc.mjs,pi-rpc-hashes.json,tests/pi-rpc-packages.test.mjs} "$BUILD_DIR/ctx/"
 
 # Generate the requirements list. `uv pip compile` reads the
 # pyproject (not the .venv), so the resolved versions are
@@ -334,6 +334,13 @@ RUN manager=/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/uti
     && echo "397d94cea16aa8a90c959dfe10c54397cf6aafd29b0616725bb0aac1badf24ad  $manager" | sha256sum -c - \
     && mv /tmp/pi-tools-manager.mjs "$manager" && rm -f "$manager.map" \
     && node --input-type=module -e 'const m = await import(process.argv[1]); for (const t of ["rg", "fd"]) if (await m.ensureTool(t) !== `/usr/bin/${t}`) process.exit(1)' "$manager"
+# Test real Pi resource discovery offline, before exporting the guest. Run
+# node:test directly so cross-architecture builds need no child Node binary.
+COPY patch-pi-rpc.mjs pi-rpc-hashes.json pi-rpc-packages.test.mjs /tmp/
+RUN --network=none export PI_TEST_DIST=/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist \
+    && node /tmp/patch-pi-rpc.mjs "$PI_TEST_DIST" \
+    && node /tmp/pi-rpc-packages.test.mjs \
+    && rm /tmp/patch-pi-rpc.mjs /tmp/pi-rpc-hashes.json /tmp/pi-rpc-packages.test.mjs
 # Help is offline: never refresh authenticated catalogs during image build.
 RUN pi --version && pi update --help > /tmp/pi-update-help \
     && grep -Fq -- '--models' /tmp/pi-update-help && rm /tmp/pi-update-help

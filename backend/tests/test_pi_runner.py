@@ -326,6 +326,33 @@ def test_runner_role_is_stored():
     assert runner.role == "middleman"
 
 
+@pytest.mark.parametrize('role', ['middleman', 'worker', 'control'])
+@pytest.mark.parametrize('inherit', [True, False])
+def test_managed_rpc_marker_only_in_spawned_children_including_restart(monkeypatch, role, inherit):
+    import os
+
+    monkeypatch.delenv('SEED_MANAGED_PI_RPC', raising=False)
+    monkeypatch.setenv('SEED_TEST_SOURCE', 'parent')
+    env = None if inherit else {'SEED_TEST_SOURCE': 'explicit'}
+    cmd = [sys.executable, '-c',
+           'import os; print(os.getenv("SEED_MANAGED_PI_RPC"), os.getenv("SEED_TEST_SOURCE"))']
+
+    async def scenario():
+        runner = PiRunner(cmd=cmd, role=role, env=env, auto_restart=True, max_restarts=1)
+        try:
+            await runner.start()
+            lines = await _drive_to_done(runner)
+            assert runner.env == env
+            return lines
+        finally:
+            await runner.stop()
+
+    expected = '1 parent' if inherit else '1 explicit'
+    assert asyncio.run(scenario()) == [expected, expected]
+    assert 'SEED_MANAGED_PI_RPC' not in os.environ
+    assert env is None or 'SEED_MANAGED_PI_RPC' not in env
+
+
 def test_runner_env_is_stored_when_provided():
     """The optional `env` arg is stored on the instance.
 
