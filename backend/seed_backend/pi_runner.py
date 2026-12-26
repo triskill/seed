@@ -26,7 +26,7 @@ import threading
 import uuid
 from typing import AsyncIterator, BinaryIO
 
-from seed_backend.process_env import PI_CREDENTIAL_ENV_VARS
+from seed_backend.process_env import PRIVATE_BACKEND_ENV_VARS
 
 
 log = logging.getLogger(__name__)
@@ -40,35 +40,6 @@ def _strip_ansi(text: str) -> str:
     """Return ``text`` with common CSI and OSC sequences removed."""
     text = _ANSI_CSI_RE.sub("", text)
     return _ANSI_OSC_RE.sub("", text)
-
-
-def _redact_sensitive(text: str, env: dict[str, str] | None = None) -> str:
-    """Redact provider credentials before a Pi line reaches chat/log sinks."""
-    source = env if env is not None else os.environ
-    for name in PI_CREDENTIAL_ENV_VARS:
-        value = source.get(name)
-        if value:
-            text = text.replace(value, "[REDACTED]")
-    return text
-
-
-def _check_tool_call(line: str, allowed: set[str]) -> dict | None:
-    """Return violation details for a disallowed pi tool-start event."""
-    line = line.strip()
-    if not line.startswith("{"):
-        return None
-    try:
-        event = json.loads(line)
-    except ValueError:
-        return None
-    if not isinstance(event, dict):
-        return None
-    if event.get("type") != "tool_execution_start":
-        return None
-    tool_name = event.get("toolName")
-    if not isinstance(tool_name, str) or tool_name in allowed:
-        return None
-    return {"tool_name": tool_name, "event": event}
 
 
 class ModelSelectionError(RuntimeError):
@@ -113,6 +84,11 @@ class PiRunner:
         self.role = role
         self.expected_model = expected_model
         self.env = dict(env) if env is not None else None
+        # Remember omitted parent credentials for display filtering only. Longer
+        # matches must win when one credential is a prefix of another.
+        values = {source[name] for source in (os.environ, self.env or {})
+                  for name in PRIVATE_BACKEND_ENV_VARS if source.get(name)}
+        self._redaction_values = sorted(values, key=len, reverse=True)
         self.strip_ansi = strip_ansi
         self.read_only_tools = (
             set(read_only_tools) if read_only_tools is not None else None
@@ -468,11 +444,15 @@ class PiRunner:
                 if not await self._handle_line(line):
                     return
 
+    def _redact_sensitive(self, text: str) -> str:
+        for value in self._redaction_values:
+            text = text.replace(value, '[REDACTED]')
+        return text
+
     async def _handle_line(self, line: str) -> bool:
         """Normalize/filter one line and enqueue it; false means abort."""
         if self.strip_ansi:
             line = _strip_ansi(line)
-        line = _redact_sensitive(line, self.env)
         # RPC responses are transport control frames, not chat events.  Even
         # unknown, duplicate, malformed-id, and late responses are swallowed.
         # This prevents control traffic from reaching WebSocket subscribers.
@@ -484,13 +464,19 @@ class PiRunner:
             if isinstance(event, dict) and event.get("type") == "response":
                 self._route_rpc_response(event)
                 return True
-        if self.read_only_tools is not None:
-            violation = _check_tool_call(line, self.read_only_tools)
-            if violation is not None:
-                self._abort_child()
-                await self._violations.put(violation)
-                return False
-        await self._enqueue_line(line)
+            # Decide policy on original fields. Never retain arguments in a violation.
+            if (self.read_only_tools is not None and isinstance(event, dict)
+                    and event.get('type') == 'tool_execution_start'):
+                name = event.get('toolName')
+                if isinstance(name, str) and name not in self.read_only_tools:
+                    self._abort_child()
+                    display = self._redact_sensitive(name)
+                    await self._violations.put({
+                        'tool_name': display,
+                        'event': {'type': 'tool_execution_start', 'toolName': display},
+                    })
+                    return False
+        await self._enqueue_line(self._redact_sensitive(line))
         return True
 
     async def _finish_generation(
