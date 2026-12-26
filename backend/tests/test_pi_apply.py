@@ -40,7 +40,7 @@ def test_control_role_argv_uses_explicit_model_when_set(monkeypatch):
     argv = pi_cmd_for_role("control", provider="openai", model="gpt-4o")
     # When the user has saved a model, control uses it like normal roles.
     assert "--model" in argv
-    assert argv[argv.index("--model") + 1] == "gpt-4o"
+    assert argv[argv.index("--model") + 1] == "openai/gpt-4o"
     assert "--models" not in argv
     # Control role is still read-only / headless.
     assert "--no-tools" in argv

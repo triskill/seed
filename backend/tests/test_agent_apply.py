@@ -21,7 +21,7 @@ def test_agent_factory_uses_shared_auth_without_credential_env(monkeypatch):
 
     orchestrator = service._new_orchestrator("http://127.0.0.1:7778", selection)
 
-    assert orchestrator.middleman.cmd[orchestrator.middleman.cmd.index("--model") + 1] == "gpt-test"
+    assert orchestrator.middleman.cmd[orchestrator.middleman.cmd.index("--model") + 1] == "openai/gpt-test"
     assert orchestrator.worker.cmd[orchestrator.worker.cmd.index("--thinking") + 1] == "low"
     for runner in (orchestrator.middleman, orchestrator.worker):
         assert runner.env is not None

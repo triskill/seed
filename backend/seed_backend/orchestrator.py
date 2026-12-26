@@ -193,6 +193,10 @@ def pi_cmd_for_role(
     """
     if role not in ("middleman", "worker", "control"):
         raise ValueError(f"unknown pi role: {role!r}")
+    # CLI model patterns are provider-qualified references, not native RPC IDs.
+    # Pi strips one provider prefix even with --provider; preserve native IDs
+    # such as openrouter/free by serializing openrouter/openrouter/free.
+    cli_model = f"{provider}/{model}" if provider is not None and model is not None else model
     # An absent selection must defer entirely to Pi's shared settings.json.
     if role == "control":
         # The control process must be headless and must not load project
@@ -207,7 +211,7 @@ def pi_cmd_for_role(
         if provider is not None:
             argv.extend(["--provider", provider])
         if model is not None:
-            argv.extend(["--model", model])
+            argv.extend(["--model", cli_model])
         elif provider is not None:
             argv.extend(["--models", f"{provider}/*"])
         return argv
@@ -221,7 +225,7 @@ def pi_cmd_for_role(
         "--session-id", session_id or str(uuid.uuid5(uuid.NAMESPACE_URL, f'seed:{role}')),
         "--append-system-prompt", str(prompt_file),
     ]
-    for flag, value in (("--provider", provider), ("--model", model), ("--thinking", thinking)):
+    for flag, value in (("--provider", provider), ("--model", cli_model), ("--thinking", thinking)):
         if value is not None:
             argv.extend([flag, value])
     if role == "middleman":

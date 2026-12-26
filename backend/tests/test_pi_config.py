@@ -121,7 +121,7 @@ def test_pi_cmd_for_role_explicit_selection(monkeypatch):
     monkeypatch.setenv("SEED_PI_THINKING", "off")
     argv = pi_cmd_for_role("middleman", provider="anthropic", model="claude-haiku-4-5", thinking="off")
     assert argv[argv.index("--provider") + 1] == "anthropic"
-    assert argv[argv.index("--model") + 1] == "claude-haiku-4-5"
+    assert argv[argv.index("--model") + 1] == "anthropic/claude-haiku-4-5"
     assert argv[argv.index("--thinking") + 1] == "off"
 
 
