@@ -39,8 +39,8 @@ class GuestMappingTest {
                 var phase = "first"
                 val output = runner.run(guest.prefix + listOf("/bin/sh", "/home/seed-protected/mapping.sh"),
                     guest.environment, 90_000) {
-                    // Markers only pace the fixed scripts. Neither marker retires the
-                    // native runner or authorizes another session by itself.
+                    // .done markers synchronize only the fixed scripts. They cannot mint
+                    // a native receipt, retire the runner or authorize a session.
                     if (phase != "second" && File(guest.home, "$phase.done").isFile) {
                         check(!runner.safeToDelete)
                         if (phase == "first") check(owner.stop(5000) && !endpoint.exists())
@@ -48,7 +48,7 @@ class GuestMappingTest {
                         check(owner.directory.isDirectory && !endpoint.exists())
                         check(owner.start(100) == null)
                         if (phase == "gap") {
-                            val restarted = checkNotNull(owner.restartFixedProbeWithoutManagedWorkers())
+                            val restarted = binding.replaceAfterConfirmedStop()
                             check(restarted == endpoint)
                         }
                         check(File(guest.home, "$phase.resume").createNewFile())

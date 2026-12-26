@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.*
-import cz.trety.seed.bridge.CompanionSessionOwner
 import cz.trety.seed.bridge.FixtureBinding
 import android.system.Os
 import android.system.OsConstants.*
@@ -19,15 +18,13 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
-/** Test-only compatibility with the current owner API. These fixed probes never
- * launch managed inference workers. The constant describes that empty set, not
- * evidence of process exit. Never derive it from a guest path, marker or PID.
- * When Task 2 lands, replace this call with an empty, sealed and confirmed
- * worker generation. The probe must never mint a retirement receipt. */
-internal fun CompanionSessionOwner.restartFixedProbeWithoutManagedWorkers(timeoutMillis: Long = 5000) =
-    start(timeoutMillis, previousWorkersStopped = true)
+/** Call only after asserting owner.stop succeeded. The binding checks the owner's
+ * own retirement state; the fixture supplies no evidence of worker exit. */
+internal fun FixtureBinding.replaceAfterConfirmedStop(timeoutMillis: Long = 5000) =
+    checkNotNull(replace(timeoutMillis))
 
 /** Install only with the disposable server. Never targets Seed or its real companion. */
 class BrokerPairTest {
@@ -81,7 +78,8 @@ class BrokerPairTest {
         assertTrue(binding.stop(5000))
         assertFalse(binding.connect(5000))
         assertThrows(IllegalStateException::class.java) { binding.owner }
-        assertNull(owner.restartFixedProbeWithoutManagedWorkers(1000))
+        assertNull(owner.start(1000))
+        assertNull(binding.replace(1000))
         assertTrue(owner.directory.isDirectory)
     }
 
@@ -92,8 +90,26 @@ class BrokerPairTest {
         assertTrue(binding.stop(5000))
         assertFalse(path.exists())
         assertTrue(owner.directory.isDirectory)
-        assertNull(owner.restartFixedProbeWithoutManagedWorkers(1000))
+        assertNull(owner.start(1000))
+        assertNull(binding.replace(1000))
         assertThrows(IllegalStateException::class.java) { FixtureBinding.acquire(context) }
+    }
+
+    @Test fun interruptedStopCannotAuthorizeReplacement() = verified { binding ->
+        val owner = binding.owner
+        val endpoint = checkNotNull(owner.start(5000))
+        // Interrupt only the waiter. Even if cleanup finishes immediately, this
+        // caller cannot confirm it and must not release the current attempt.
+        val interruptedStop = FutureTask {
+            Thread.currentThread().interrupt()
+            owner.stop(5000)
+        }
+        Thread(interruptedStop, "fixture-interrupted-stop").start()
+        assertFalse(interruptedStop.get(10, TimeUnit.SECONDS))
+        assertNull(binding.replace(1000))
+        assertTrue(owner.stop(5000))
+        assertEquals(endpoint, binding.replaceAfterConfirmedStop())
+        assertTrue(owner.stop(5000))
     }
 
     // Raw transaction and forwarding tests deliberately bypass the managed owner. Never
@@ -181,11 +197,11 @@ class BrokerPairTest {
             try {
                 if (generation > 0) assertNull(owner.start(100))
                 // Only direct LocalSocket exchanges; there is no guest or managed worker.
-                val path = checkNotNull(if (generation == 0) owner.start(5000)
-                    else owner.restartFixedProbeWithoutManagedWorkers()).path
+                val path = if (generation == 0) checkNotNull(owner.start(5000)).path
+                    else binding.replaceAfterConfirmedStop().path
                 assertEquals(endpoint.path, path)
                 assertNull(owner.start(100))
-                assertNull(owner.restartFixedProbeWithoutManagedWorkers(100))
+                assertNull(binding.replace(100))
                 assertEquals("SEED1 MODELS\ntest-model 32768 8\n", exchange(path, "SEED1 LIST\n"))
                 val body = """{"messages":[{"role":"user","content":"hello"}]}"""
                 assertEquals("{\"type\":\"text\",\"text\":\"hello\"}\n{\"type\":\"success\",\"finish_reason\":\"stop\"}\n",
