@@ -99,15 +99,43 @@ class CompanionSessionOwnerTest {
         assertFalse(owner.detach()); assertFalse(owner.destroy()); assertEquals(1, opens)
     }
 
-    @Test(timeout = 10000) fun detachReturnsFalseWhileWorkerRemainsBlockedAndNeverReopens() = with(Fake()) {
+    @Test(timeout = 10000) fun detachObservesSuccessfulCleanupBeyondTheInitialCallerWait() = with(Fake()) {
         terminated.countDown(); assertEquals(file, owner.start(2000))
         val worker = Worker()
         assertNotNull(workers.launch { worker })
+        val returned = CountDownLatch(1)
+        var confirmed = false
+        val caller = thread(isDaemon = true) {
+            confirmed = owner.detach()
+            returned.countDown()
+        }
+        try {
+            assertTrue(worker.waiting.await(2, TimeUnit.SECONDS)); assertFalse(serving())
+            assertFalse(owner.stop(20)); assertNull(owner.replace(2000))
+            assertFalse("detach discarded a still-pending result", returned.await(2200, TimeUnit.MILLISECONDS))
+        } finally { worker.exit.countDown() }
+        caller.join(2000); assertFalse(caller.isAlive); assertTrue(confirmed)
+        assertEquals(1, worker.waits.get()); assertFalse(abandoned)
+        assertNull(owner.start(2000)); assertNull(owner.replace(2000)); assertEquals(1, opens)
+        assertTrue(owner.destroy())
+    }
+
+    @Test(timeout = 10000) fun detachUsesFullThirtySecondBudgetAndNeverReopensOnTimeout() = with(Fake()) {
+        // Observe the actual requested deadline without making every test run wait 30s.
+        val requested = AtomicReference<Long>()
+        val owner = CompanionSessionOwner(this) { latch, millis ->
+            requested.set(millis)
+            latch.await(minOf(millis, 2000L), TimeUnit.MILLISECONDS)
+        }
+        terminated.countDown(); assertEquals(file, owner.start(2000))
+        val worker = Worker()
+        assertNotNull(checkNotNull(owner.workers).launch { worker })
         val result = AtomicReference<Boolean>()
         val caller = thread(isDaemon = true) { result.set(owner.detach()) }
         try {
             assertTrue(worker.waiting.await(2, TimeUnit.SECONDS)); assertFalse(serving())
             caller.join(4000); assertFalse("detach stuck on worker", caller.isAlive)
+            assertEquals(30000L, requested.get())
             assertEquals(false, result.get()); assertFalse(owner.stop(20)); assertFalse(owner.destroy())
             assertNull(owner.replace(2000)); assertEquals(1, opens)
         } finally { worker.exit.countDown() }

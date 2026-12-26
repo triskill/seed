@@ -10,6 +10,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
+private const val RETIREMENT_MILLIS = 30_000L
+
 internal interface SessionBackend {
     val directory: File
     fun destroy(): Boolean
@@ -73,7 +75,10 @@ private class AndroidBackend(context: Context, private val api: IProviderInferen
 /** One per companion process, with an already verified binding. Only successful stop releases
  * ownership, even after failed startup. An unconfirmed initial attempt pins the binding
  * for the life of the process; backend recovery alone cannot authorize replacement. */
-class CompanionSessionOwner internal constructor(private val backend: SessionBackend) {
+class CompanionSessionOwner internal constructor(private val backend: SessionBackend,
+    private val awaitMillis: (CountDownLatch, Long) -> Boolean = { latch, millis ->
+        latch.await(millis, TimeUnit.MILLISECONDS)
+    }) {
     internal constructor(context: Context, api: IProviderInference, bound: () -> Boolean) :
         this(AndroidBackend(context.applicationContext, api, bound))
 
@@ -89,17 +94,11 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     /** Null unless serving. Capture after the session is published and before spawning. */
     internal val workers: SessionWorkers? get() = synchronized(lock) { current }?.takeIf { it.serving() }
 
-    /** Binding worker only. Detach is terminal even on timeout. A blocked process or
-     * Binder transaction retains ownership but must not prevent the binding worker returning. */
+    /** Binding worker only. Observe cleanup for the full worker-drain budget, independent
+     * of shorter stop callers. Detach remains terminal even if the deadline expires. */
     internal fun detach(): Boolean {
-        val generation = synchronized(lock) {
-            detached = true
-            current ?: return true
-        }
-        generation.cancel()
-        if (!generation.done.waitFor(2000) || generation.retirement !== Retirement.Confirmed) return false
-        synchronized(lock) { if (current === generation) current = null }
-        return true
+        synchronized(lock) { detached = true }
+        return stop(RETIREMENT_MILLIS)
     }
 
     /** Final runtime teardown, never session retirement. Failure also forbids reuse. */
@@ -142,7 +141,7 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     }
 
     private fun CountDownLatch.waitFor(millis: Long) = try {
-        await(millis, TimeUnit.MILLISECONDS)
+        awaitMillis(this, millis)
     } catch (_: InterruptedException) {
         Thread.currentThread().interrupt()
         false
@@ -241,7 +240,7 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                     }.isSuccess
                     // This is the session's cleanup budget, independent of caller waits.
                     // A drain still incomplete at the deadline permanently forbids reuse.
-                    val result = workers.retire(30000)
+                    val result = workers.retire(RETIREMENT_MILLIS)
                     retirement = if (result === Retirement.Confirmed && localKnown && signalled && stopped &&
                         (remoteClean || !backend.alive)) Retirement.Confirmed else Retirement.Uncertain
                 } catch (_: Exception) {
