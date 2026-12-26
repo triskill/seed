@@ -72,6 +72,32 @@ class CompanionSessionOwnerTest {
         val owner = CompanionSessionOwner(this)
     }
 
+    @Test fun failedGenerationAllocationCannotAdvanceTheAttemptGate() = with(Fake()) {
+        var fail = true
+        val owner = CompanionSessionOwner(this, newLatch = {
+            if (fail) { fail = false; throw OutOfMemoryError("generation allocation") }
+            CountDownLatch(1)
+        })
+        val first = runCatching { owner.start(2000) }
+        assertFalse(fail); assertEquals(0, opens); assertFalse(abandoned)
+        assertNull(owner.replace(2000)); assertEquals(0, opens)
+        assertNull(first.getOrThrow()); assertNull(owner.workers)
+        terminated.countDown(); assertEquals(file, owner.start(2000)); assertEquals(1, opens)
+        assertTrue(owner.stop(2000))
+    }
+
+    @Test(timeout = 5000) fun sessionThreadConstructionFailureFinishesWithoutOpeningOrHanging() = with(Fake()) {
+        val fault = object : InheritableThreadLocal<String>() {
+            override fun childValue(parentValue: String): String = throw Error("session thread construction")
+        }
+        fault.set("inject")
+        val start = try { runCatching { owner.start(2000) } } finally { fault.remove() }
+        assertFalse(owner.stop(30000)); assertTrue(abandoned)
+        assertNull(start.getOrThrow()); assertNull(owner.workers)
+        assertNull(owner.replace(2000)); assertFalse(owner.detach()); assertFalse(owner.destroy())
+        assertEquals(0, opens); assertEquals(0, binds)
+    }
+
     @Test fun replacementIsNotAnInitialStartAndFailedStartsStillNeedExplicitRetirement() = with(Fake()) {
         assertNull(owner.replace(2000)); assertEquals(0, opens)
         metadata = null
@@ -484,6 +510,15 @@ class CompanionSessionOwnerTest {
         assertTrue(abandoned)
         assertNull(owner.replace(2000))
         assertFalse(owner.destroy())
+    }
+
+    @Test fun errorAfterListenerCreationCannotCertifyAnUnaccountedSocket() = with(Fake()) {
+        listening = false
+        onBind = { listening = true; throw OutOfMemoryError("listener created before bind returned") }
+        assertNull(owner.start(2000)); assertTrue(listening); assertFalse(serving())
+        assertFalse(owner.stop(2000)); assertTrue(abandoned)
+        assertEquals(0L, retired.count); assertEquals(1L, closed.count)
+        assertNull(owner.replace(2000)); assertEquals(1, opens); assertFalse(owner.destroy())
     }
 
     @Test fun unknownBindCleanupCannotBeTreatedAsStopped() = with(Fake()) {

@@ -76,6 +76,7 @@ private class AndroidBackend(context: Context, private val api: IProviderInferen
  * ownership, even after failed startup. An unconfirmed initial attempt pins the binding
  * for the life of the process; backend recovery alone cannot authorize replacement. */
 class CompanionSessionOwner internal constructor(private val backend: SessionBackend,
+    private val newLatch: () -> CountDownLatch = { CountDownLatch(1) },
     private val awaitMillis: (CountDownLatch, Long) -> Boolean = { latch, millis ->
         latch.await(millis, TimeUnit.MILLISECONDS)
     }) {
@@ -119,10 +120,18 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
         val started = backend.elapsed()
         val generation = synchronized(lock) {
             if (finished || detached || current != null || attempt != next) return null
+            // An allocation failure has not consumed an attempt or opened a session.
+            val created = try { Generation(started, timeoutMillis) } catch (_: Throwable) { return null }
+            current = created
             next = Attempt.REPLACEMENT
-            Generation(started, timeoutMillis).also { current = it }
+            created
         }
-        thread(name = "companion-session", isDaemon = true) { generation.run() }
+        try {
+            thread(name = "companion-session", isDaemon = true) { generation.run() }
+        } catch (_: Throwable) {
+            generation.failedToStart()
+            return null
+        }
         val remaining = timeoutMillis - (backend.elapsed() - started)
         if (remaining > 0 && generation.ready.waitFor(remaining)) {
             generation.publish()?.let { return it }
@@ -148,10 +157,10 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
     }
 
     private inner class Generation(private val started: Long, private val timeout: Long) : SessionWorkers {
+        val ready = newLatch()
+        val done = newLatch()
+        private val cancelled = newLatch()
         private val workers = WorkerGeneration(backend::elapsed)
-        val ready = CountDownLatch(1)
-        val done = CountDownLatch(1)
-        private val cancelled = CountDownLatch(1)
         var retirement: Retirement = Retirement.Incomplete
             private set
         @Volatile private var published = false
@@ -197,10 +206,29 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
             }
         }
 
+        // The attempt is already visible to stop/detach, but no session thread will
+        // run its finally block. Seal the empty worker set and wake those waiters.
+        fun failedToStart() {
+            cancel()
+            runCatching { workers.beginRetirement() }
+            finish(Retirement.Uncertain)
+        }
+
+        private fun finish(result: Retirement) {
+            retirement = result
+            try {
+                if (result !== Retirement.Confirmed) backend.abandon()
+            } catch (_: Throwable) {
+                // Failure to abandon an already uncertain attempt cannot permit reuse.
+            } finally {
+                done.countDown()
+            }
+        }
+
         fun run() {
             var session: String? = null
             var remoteClean = true
-            var localKnown = true
+            var needsSocket = false
             try {
                 if (!starting()) return
                 remoteClean = false // A lost open reply may have created an unknown session.
@@ -216,21 +244,24 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                 if (!starting() || !approval.validFor(id, backend.elapsed())) return
                 expires = approval.expiresAtElapsed
                 val model = ApprovedModel(approval.modelId, approval.contextWindow, approval.maxTokens, approval.grantId)
+                // A failed bind can leave a listener behind without returning its handle.
+                // Only explicit proof of clean failure discharges that obligation.
+                needsSocket = true
                 try {
                     socket = backend.bind(id, model, expires, ::serving)
-                } catch (e: Exception) {
-                    localKnown = e is CleanBindFailure
+                } catch (_: CleanBindFailure) {
+                    needsSocket = false
                     return
                 }
                 if (!canPublish()) return
                 ready.countDown()
                 while (!cancelled.await(100, TimeUnit.MILLISECONDS) && live()) { /* observe loss */ }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // No exception text crosses the native boundary.
             } finally {
                 cancel()
-                try {
-                    val signalled = runCatching { socket?.close() }.isSuccess
+                val outcome = try {
+                    val signalled = socket?.let { runCatching { it.close() }.isSuccess } ?: !needsSocket
                     // Admission is closed. Neither a blocked child nor a stalled Binder
                     // transaction may delay signalling the other side.
                     workers.beginRetirement()
@@ -241,14 +272,12 @@ class CompanionSessionOwner internal constructor(private val backend: SessionBac
                     // This is the session's cleanup budget, independent of caller waits.
                     // A drain still incomplete at the deadline permanently forbids reuse.
                     val result = workers.retire(RETIREMENT_MILLIS)
-                    retirement = if (result === Retirement.Confirmed && localKnown && signalled && stopped &&
+                    if (result === Retirement.Confirmed && signalled && stopped &&
                         (remoteClean || !backend.alive)) Retirement.Confirmed else Retirement.Uncertain
-                } catch (_: Exception) {
-                    retirement = Retirement.Uncertain
-                } finally {
-                    if (retirement !== Retirement.Confirmed) runCatching { backend.abandon() }
-                    done.countDown()
+                } catch (_: Throwable) {
+                    Retirement.Uncertain
                 }
+                finish(outcome)
             }
         }
     }
