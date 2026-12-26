@@ -7,6 +7,8 @@ import java.util.UUID
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 internal data class OwnedProcessIdentity(val pid: Int, val startTicks: Long, val uid: Int)
 
@@ -176,117 +178,147 @@ internal class OwnedRuntimeProcessFactory(
     private val cleanupSchedule: (() -> Unit) -> Boolean = RuntimeSignalWorkers::schedule,
     private val cleanupReadinessTimeoutMs: Long = 5_000,
 ) : ProcessFactory {
-    // Keep even superseded launches owned until Java observes their exit.
+    // The lock reserves a launch before spawning and retains it through ownership handoff.
+    // Confirmation must acquire it before touching a raw, possibly unacknowledged child.
+    private val launchLock = ReentrantLock()
+    private val admissionLock = Any()
+    private val launchesFrozen = AtomicBoolean(false)
     private var previousLaunch: Process? = null
-    private var launchesFrozen = false
 
-    /** Blocking IO-thread operation, serialized with the entire launch handshake.
-     * Even a failed launcher remains owned until Java confirms direct-child exit.
-     * A timeout leaves launch admission frozen; callers must not mutate the rootfs.
+    /** Close admission without waiting for process creation or the launch handshake. */
+    fun freezeLaunches() = synchronized(admissionLock) {
+        launchesFrozen.set(true)
+    }
+
+    /** A bounded confirmation attempt, including time waiting for a pending launch.
+     * Timeout keeps admission frozen and the pending/failed child owned for retry.
      */
-    @Synchronized
     fun freezeAndStopConfirmed(timeoutMs: Long = 10_000): Boolean {
+        val entered = System.nanoTime()
         require(timeoutMs > 0)
-        launchesFrozen = true
-        val previous = previousLaunch ?: return true
-        if (previous.isAlive) {
-            if (previous is OwnedRuntimeProcess) previous.destroy() else {
-                // Raw handles here have never received the acknowledgment permitting exec.
-                if (!cleanupSchedule { runCatching { previous.destroy() }.onFailure(onFailure) }) return false
-            }
-        }
-        val exited = try {
-            previous.waitFor(timeoutMs, TimeUnit.MILLISECONDS) && !previous.isAlive
-        } catch (failure: Exception) {
-            onFailure(failure)
-            false
-        }
-        if (exited) previousLaunch = null
-        return exited
-    }
-
-    @Synchronized
-    fun resumeLaunches() {
-        check(previousLaunch == null) { "Runtime exit has not been confirmed" }
-        launchesFrozen = false
-    }
-
-    @Synchronized
-    override fun start(command: List<String>, workingDir: File?, environment: Map<String, String>): Process {
-        check(!launchesFrozen) { "Runtime launches are frozen for maintenance" }
-        previousLaunch?.takeIf { it.isAlive }?.let { previous ->
-            // Failed startup returns no handle to the supervisor. Retry must still
-            // be able to re-attempt its cleanup, never bypass its ownership gate.
-            if (previous is OwnedRuntimeProcess) previous.destroy() else {
-                if (!cleanupSchedule { runCatching { previous.destroy() }.onFailure(onFailure) }) {
-                    onFailure(IllegalStateException("Runtime cleanup workers are busy"))
-                }
-            }
-            error("A previous runtime launch has not exited; cleanup was requested again")
-        }
-        previousLaunch = null
-        require(command.isNotEmpty() && timeoutMs > 0 && parentPid > 1 && uid >= 0)
-        check(receiptRoot.isDirectory || receiptRoot.mkdirs()) { "Could not create runtime ownership directory" }
-        val dir = Files.createTempDirectory(receiptRoot.toPath(), "launch-").toFile()
-        val nonce = UUID.randomUUID().toString()
-        var process: Process? = null
-        var ownedIdentity: OwnedProcessIdentity? = null
-        var acknowledged = false
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        fun remaining() = budget - (System.nanoTime() - entered)
+        freezeLaunches()
         try {
-            process = factory.start(listOf(shell, "-c", script, "seed-runtime-launch", dir.absolutePath, nonce) + command,
-                workingDir, environment)
-            previousLaunch = process
-            val receipt = File(dir, "receipt")
-            waitForFile(receipt, process, deadline)
-            val lines = readBounded(receipt).lines()
-            check(lines.size == 3 && lines[0] == nonce && lines[2].isEmpty()) { "Invalid runtime launch receipt" }
-            val claimed = parseProcIdentity(lines[1], "Uid:\t$uid\t$uid\t$uid\t$uid\n")
-            val actual = inspect(claimed.identity.pid)
-            check(actual is ProcessInspection.Present && actual.identity == claimed.identity &&
-                actual.parentPid == parentPid && claimed.parentPid == parentPid && actual.state != 'Z') {
-                "Could not establish runtime process ownership"
+            if (!launchLock.tryLock(remaining().coerceAtLeast(0), TimeUnit.NANOSECONDS)) return false
+            try {
+                if (remaining() <= 0) return false
+                val previous = previousLaunch ?: return true
+                if (previous.isAlive) {
+                    if (previous is OwnedRuntimeProcess) previous.destroy() else {
+                        // The handshake lock proves this raw child was never acknowledged.
+                        if (!cleanupSchedule { runCatching { previous.destroy() }.onFailure(onFailure) }) return false
+                    }
+                }
+                val left = remaining()
+                if (left <= 0) return false
+                val exited = previous.waitFor(left, TimeUnit.NANOSECONDS) && !previous.isAlive && remaining() > 0
+                if (exited) previousLaunch = null
+                return exited
+            } finally {
+                launchLock.unlock()
             }
-            ownedIdentity = claimed.identity
-            // Once acknowledged, the wrapper may exec only the fixed separately supplied argv.
-            File(dir, "ack.tmp").writeText("$nonce\n")
-            check(File(dir, "ack.tmp").renameTo(File(dir, "ack"))) { "Could not acknowledge runtime launch" }
-            acknowledged = true
-            val accepted = File(dir, "accepted")
-            waitForFile(accepted, process, deadline)
-            check(readBounded(accepted) == "$nonce\n") { "Invalid runtime launch acknowledgment" }
-            val owned = OwnedRuntimeProcess(process, claimed.identity, inspect, signal, onFailure = onFailure,
-                cleanupReady = { cleanupReady(claimed.identity, command.first()) },
-                schedule = cleanupSchedule, readinessTimeoutMs = cleanupReadinessTimeoutMs)
-            previousLaunch = owned
-            return owned
         } catch (failure: Exception) {
-            // Without an acknowledgment the fixed wrapper cannot exec PRoot and self-expires.
-            // If acknowledgment was sent, use verified ownership, never Java's blind TERM fallback.
-            val raw = process
-            if (raw != null) {
-                val established = ownedIdentity
-                if (acknowledged && established != null) {
-                    val failed = OwnedRuntimeProcess(raw, established, inspect, signal, onFailure = onFailure,
-                        cleanupReady = { cleanupReady(established, command.first()) },
-                        schedule = cleanupSchedule, readinessTimeoutMs = cleanupReadinessTimeoutMs)
-                    previousLaunch = failed
-                    failed.destroy()
-                } else {
-                    // Only the unacknowledged host shell, not a PRoot generation.
-                    if (!cleanupSchedule { runCatching { raw.destroy() }.onFailure(onFailure) }) {
+            if (failure is InterruptedException) Thread.currentThread().interrupt()
+            onFailure(failure)
+            return false
+        }
+    }
+
+    fun resumeLaunches() = synchronized(admissionLock) {
+        check(launchLock.tryLock()) { "A runtime launch or exit confirmation is pending" }
+        try {
+            check(previousLaunch == null) { "Runtime exit has not been confirmed" }
+            launchesFrozen.set(false)
+        } finally {
+            launchLock.unlock()
+        }
+    }
+
+    override fun start(command: List<String>, workingDir: File?, environment: Map<String, String>): Process {
+        check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+        launchLock.withLock {
+            check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+            previousLaunch?.takeIf { it.isAlive }?.let { previous ->
+                // Failed startup returns no handle to the supervisor. Retry must still
+                // be able to re-attempt its cleanup, never bypass its ownership gate.
+                if (previous is OwnedRuntimeProcess) previous.destroy() else {
+                    if (!cleanupSchedule { runCatching { previous.destroy() }.onFailure(onFailure) }) {
                         onFailure(IllegalStateException("Runtime cleanup workers are busy"))
                     }
                 }
+                error("A previous runtime launch has not exited; cleanup was requested again")
             }
-            throw IllegalStateException("Could not launch owned runtime process", failure)
-        } finally {
-            dir.deleteRecursively()
+            previousLaunch = null
+            require(command.isNotEmpty() && timeoutMs > 0 && parentPid > 1 && uid >= 0)
+            check(receiptRoot.isDirectory || receiptRoot.mkdirs()) { "Could not create runtime ownership directory" }
+            val dir = Files.createTempDirectory(receiptRoot.toPath(), "launch-").toFile()
+            val nonce = UUID.randomUUID().toString()
+            var process: Process? = null
+            var ownedIdentity: OwnedProcessIdentity? = null
+            var acknowledged = false
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            try {
+                check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+                process = factory.start(listOf(shell, "-c", script, "seed-runtime-launch", dir.absolutePath, nonce) + command,
+                    workingDir, environment)
+                previousLaunch = process
+                check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+                val receipt = File(dir, "receipt")
+                waitForFile(receipt, process, deadline)
+                val lines = readBounded(receipt).lines()
+                check(lines.size == 3 && lines[0] == nonce && lines[2].isEmpty()) { "Invalid runtime launch receipt" }
+                val claimed = parseProcIdentity(lines[1], "Uid:\t$uid\t$uid\t$uid\t$uid\n")
+                val actual = inspect(claimed.identity.pid)
+                check(actual is ProcessInspection.Present && actual.identity == claimed.identity &&
+                    actual.parentPid == parentPid && claimed.parentPid == parentPid && actual.state != 'Z') {
+                    "Could not establish runtime process ownership"
+                }
+                ownedIdentity = claimed.identity
+                // Once acknowledged, the wrapper may exec only the fixed separately supplied argv.
+                File(dir, "ack.tmp").writeText("$nonce\n")
+                check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+                check(File(dir, "ack.tmp").renameTo(File(dir, "ack"))) { "Could not acknowledge runtime launch" }
+                acknowledged = true
+                val accepted = File(dir, "accepted")
+                waitForFile(accepted, process, deadline)
+                check(readBounded(accepted) == "$nonce\n") { "Invalid runtime launch acknowledgment" }
+                check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+                val owned = OwnedRuntimeProcess(process, claimed.identity, inspect, signal, onFailure = onFailure,
+                    cleanupReady = { cleanupReady(claimed.identity, command.first()) },
+                    schedule = cleanupSchedule, readinessTimeoutMs = cleanupReadinessTimeoutMs)
+                previousLaunch = owned
+                check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
+                return owned
+            } catch (failure: Exception) {
+                // Without an acknowledgment the fixed wrapper cannot exec PRoot and self-expires.
+                // If acknowledgment was sent, use verified ownership, never Java's blind TERM fallback.
+                val raw = process
+                if (raw != null) {
+                    val established = ownedIdentity
+                    if (acknowledged && established != null) {
+                        val failed = OwnedRuntimeProcess(raw, established, inspect, signal, onFailure = onFailure,
+                            cleanupReady = { cleanupReady(established, command.first()) },
+                            schedule = cleanupSchedule, readinessTimeoutMs = cleanupReadinessTimeoutMs)
+                        previousLaunch = failed
+                        failed.destroy()
+                    } else {
+                        // Only the unacknowledged host shell, not a PRoot generation.
+                        if (!cleanupSchedule { runCatching { raw.destroy() }.onFailure(onFailure) }) {
+                            onFailure(IllegalStateException("Runtime cleanup workers are busy"))
+                        }
+                    }
+                }
+                throw IllegalStateException("Could not launch owned runtime process", failure)
+            } finally {
+                dir.deleteRecursively()
+            }
         }
     }
 
     private fun waitForFile(file: File, process: Process, deadline: Long) {
         while (!file.exists()) {
+            check(!launchesFrozen.get()) { "Runtime launches are frozen for maintenance" }
             check(process.isAlive) { "Runtime launch wrapper exited" }
             check(System.nanoTime() < deadline) { "Runtime launch handshake timed out" }
             Thread.sleep(10)
