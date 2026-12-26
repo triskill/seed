@@ -132,6 +132,7 @@ class NativeProotSmokeTest {
         // Python source edit observed by Flask's development reloader.
         val flaskSmokeScript = """
             import asyncio
+            from http.client import IncompleteRead
             from pathlib import Path
             from urllib.request import urlopen
             import sys
@@ -176,10 +177,16 @@ class NativeProotSmokeTest {
                     await asyncio.sleep(1.1)
                     write_app("after")
                     deadline = asyncio.get_running_loop().time() + 12
-                    while await asyncio.to_thread(get_body) != "after":
-                        if asyncio.get_running_loop().time() >= deadline:
-                            raise AssertionError("Flask reloader did not serve edited source")
+                    while asyncio.get_running_loop().time() < deadline:
+                        try:
+                            if await asyncio.to_thread(get_body) == "after":
+                                break
+                        except (IncompleteRead, ConnectionResetError):
+                            # The retiring worker can exit between headers and body.
+                            pass
                         await asyncio.sleep(0.1)
+                    else:
+                        raise AssertionError("Flask reloader did not serve edited source")
                     print("APP_DOMAIN_FLASK_RELOAD_OK")
                 finally:
                     await manager.stop()
