@@ -316,7 +316,10 @@ def test_failed_apply_recreates_real_pi_runners(monkeypatch, tmp_path):
     monkeypatch.setenv('PI_CODING_AGENT_DIR', str(tmp_path))
     before = {'defaultProvider': 'old', 'defaultModel': 'old-model'}
     (tmp_path / 'settings.json').write_text(json.dumps(before))
-    fake = [sys.executable, str(Path(__file__).parent / 'fixtures' / 'fake_pi.py')]
+    # The rollback now proves actual native identity, not just a successful RPC.
+    fake_script = tmp_path / 'identity_pi.py'
+    fake_script.write_text('import sys,json\nfor line in sys.stdin:\n r=json.loads(line); print(json.dumps({"id":r["id"],"type":"response","command":r["type"],"success":True,"data":{"model":{"provider":"old","id":"old-model"}}}),flush=True)\n')
+    fake = [sys.executable, str(fake_script)]
     monkeypatch.setattr(service, 'pi_cmd_for_role', lambda role, **kwargs: fake)
     factory = service._new_orchestrator
     def make(url, selection=None):

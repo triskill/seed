@@ -71,6 +71,10 @@ def _check_tool_call(line: str, allowed: set[str]) -> dict | None:
     return {"tool_name": tool_name, "event": event}
 
 
+class ModelSelectionError(RuntimeError):
+    """Saved defaults are invalid or Pi selected a different native model."""
+
+
 class PiRunnerNotRunning(RuntimeError):
     """Raised when the runner has no live child process."""
 
@@ -103,9 +107,11 @@ class PiRunner:
         auto_restart: bool = False,
         max_restarts: int = 5,
         env: dict[str, str] | None = None,
+        expected_model: tuple[str, str] | None = None,
     ) -> None:
         self.cmd = list(cmd)
         self.role = role
+        self.expected_model = expected_model
         self.env = dict(env) if env is not None else None
         self.strip_ansi = strip_ansi
         self.read_only_tools = (
@@ -141,6 +147,16 @@ class PiRunner:
         self._executor_shutdown = False
         self._spawn_future: asyncio.Future[subprocess.Popen[bytes]] | None = None
         self._stop_task: asyncio.Task[None] | None = None
+
+    def verify_model_identity(self, response: dict) -> None:
+        """Admit only the trusted native identity, never the CLI-qualified ID."""
+        if self.expected_model is None:
+            return
+        data = response.get('data') if isinstance(response, dict) else None
+        model = data.get('model') if isinstance(data, dict) else None
+        if (not isinstance(model, dict)
+                or (model.get('provider'), model.get('id')) != self.expected_model):
+            raise ModelSelectionError('agent model identity verification failed')
 
     @property
     def ready(self) -> bool:

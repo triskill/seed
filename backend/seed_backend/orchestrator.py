@@ -425,6 +425,7 @@ class Orchestrator:
                             or response.get('command') != 'get_state'
                             or response.get('success') is not True):
                         raise RuntimeError(f'{runner.role} get_state startup probe failed')
+                    runner.verify_model_identity(response)
             if not all(
                 runner.ready if isinstance(runner, PiRunner) else getattr(runner, 'pid', True) is not None
                 for runner in (self.middleman, self.worker)
@@ -1072,10 +1073,14 @@ class Orchestrator:
 
     def _replacement(self, role: str, old):
         if self._runner_factory is not None:
-            return self._runner_factory(role, old)
+            replacement = self._runner_factory(role, old)
+            if isinstance(old, PiRunner) and isinstance(replacement, PiRunner):
+                replacement.expected_model = old.expected_model
+            return replacement
         return PiRunner(old.cmd, old.role, strip_ansi=old.strip_ansi,
                         read_only_tools=old.read_only_tools, system_prompt=old.system_prompt,
-                        auto_restart=old.auto_restart, max_restarts=old.max_restarts, env=old.env)
+                        auto_restart=old.auto_restart, max_restarts=old.max_restarts, env=old.env,
+                        expected_model=old.expected_model)
 
     async def _recover_role(self, role: str) -> None:
         async with self._role_locks[role]:
@@ -1108,6 +1113,8 @@ class Orchestrator:
                             if (response.get('type') != 'response' or response.get('command') != 'get_state'
                                     or response.get('success') is not True):
                                 raise RuntimeError('replacement get_state probe failed')
+                            if isinstance(new, PiRunner):
+                                new.verify_model_identity(response)
                             if isinstance(new, PiRunner) and not new.ready:
                                 raise RuntimeError('replacement not ready')
                         await asyncio.wait_for(startup(), self._STARTUP_RPC_TIMEOUT)

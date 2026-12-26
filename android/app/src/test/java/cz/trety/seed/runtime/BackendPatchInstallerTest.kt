@@ -14,7 +14,7 @@ class BackendPatchInstallerTest {
         val auth = File(root, "home/seed/.pi/agent/auth.json").apply { parentFile!!.mkdirs(); writeText("keep auth") }
         BackendPatchInstaller.install(root) { "# trusted $it".toByteArray() }
         val destination = File(root, "home/seed/backend/seed_backend")
-        assertEquals(setOf("orchestrator.py", "pi_runner.py"), destination.list()!!.toSet())
+        assertEquals(setOf("orchestrator.py", "pi_runner.py", "service.py"), destination.list()!!.toSet())
         assertEquals("# trusted orchestrator.py", File(destination, "orchestrator.py").readText())
         assertEquals("keep", app.readText()); assertEquals("keep auth", auth.readText())
     }
@@ -23,7 +23,7 @@ class BackendPatchInstallerTest {
         val destination = File(root, "home/seed/backend/seed_backend").apply { mkdirs() }
         val file = File(destination, "orchestrator.py").apply { writeText("original") }
         assertThrows(IllegalArgumentException::class.java) {
-            BackendPatchInstaller.install(root) { if (it == "pi_runner.py") byteArrayOf() else "new".toByteArray() }
+            BackendPatchInstaller.install(root) { if (it == "service.py") byteArrayOf() else "new".toByteArray() }
         }
         assertEquals("original", file.readText())
     }

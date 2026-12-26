@@ -38,9 +38,9 @@ from seed_backend.orchestrator import (
 )
 from seed_backend.provider_allowlist import credential_env_for
 from seed_backend import pi_settings
-from seed_backend.pi_control import PiControlError, PiControlService
+from seed_backend.pi_control import THINKING_LEVELS, PiControlError, PiControlService
 from seed_backend.model_catalog import update_models
-from seed_backend.pi_runner import PiRunner
+from seed_backend.pi_runner import ModelSelectionError, PiRunner, PiRunnerNotRunning
 from seed_backend.task_store import TaskStore
 from seed_backend.process_env import harden_process_visibility
 from seed_backend.shell import ShellSession
@@ -210,6 +210,26 @@ def _new_control_service(
     return PiControlService(runner_factory=runner, updater=update_models)
 
 
+def _saved_agent_selection() -> AgentApplyRequest | None:
+    """Read only non-secret defaults; corrupt explicit choices must not fall back."""
+    try:
+        settings = pi_settings.read_json('settings.json')
+        keys = ('defaultProvider', 'defaultModel', 'defaultThinkingLevel')
+        if not any(key in settings for key in keys):
+            return None
+        provider, model = settings.get(keys[0]), settings.get(keys[1])
+        thinking = settings.get(keys[2])
+        selection = AgentApplyRequest(provider=provider, modelId=model, thinkingLevel=thinking)
+        for value in (selection.provider, selection.model_id):
+            if not value.strip() or not value.isprintable() or value.startswith('-'):
+                raise ValueError
+        if thinking is not None and thinking not in THINKING_LEVELS:
+            raise ValueError
+        return selection
+    except (ValueError, OSError):
+        raise ModelSelectionError('invalid saved agent selection') from None
+
+
 def _new_orchestrator(
     app_url: str,
     selection: AgentApplyRequest | None = None,
@@ -238,6 +258,7 @@ def _new_orchestrator(
             role=role,
             env=environment,
             read_only_tools=read_only_tools,
+            expected_model=(selection.provider, selection.model_id) if selection is not None else None,
         )
 
     return Orchestrator(
@@ -359,6 +380,7 @@ async def _replace_agents(app: FastAPI, selection: AgentApplyRequest) -> None:
             raise
         # Publish only after task metadata is durable and subscribers notified.
         app.state.orchestrator = replacement
+        app.state.settings_required = False
 
 
 @asynccontextmanager
@@ -378,6 +400,7 @@ async def lifespan(app: FastAPI):
     app.state.orchestrator = None
     app.state.agent_lock = asyncio.Lock()
     app.state.agent_shutdown = False
+    app.state.settings_required = False
     control_service = None
     orchestrator = None
     try:
@@ -394,11 +417,23 @@ async def lifespan(app: FastAPI):
         # Catalog RPC starts lazily and remains isolated from chat agents.
         control_service = _new_control_service(app_url)
         app.state.control_service = control_service
-        orchestrator = _new_orchestrator(app_url)
-        await orchestrator.start()
-        if not orchestrator.ready:
-            raise RuntimeError('pi orchestrator is not ready after startup')
-        app.state.orchestrator = orchestrator
+        selection = None
+        try:
+            selection = _saved_agent_selection()
+            orchestrator = (_new_orchestrator(app_url, selection) if selection is not None
+                            else _new_orchestrator(app_url))
+            await orchestrator.start()
+            if not orchestrator.ready:
+                raise RuntimeError('pi orchestrator is not ready after startup')
+        except (ModelSelectionError, PiRunnerNotRunning) as error:
+            # Pi can exit before get_state if a saved model no longer exists.
+            # Keep first-boot process failures visible to the runtime supervisor.
+            if isinstance(error, PiRunnerNotRunning) and selection is None:
+                raise
+            log.warning('Chat unavailable; check saved model settings')
+            app.state.settings_required = True
+        else:
+            app.state.orchestrator = orchestrator
         yield
     finally:
         async with app.state.agent_lock:
@@ -431,10 +466,12 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
 
 @app.get("/health")
 async def health(request: Request):
-    """Report readiness only when both chat agents and Flask serve requests."""
+    """Keep Settings and Shell reachable for repair without admitting chat."""
     manager = getattr(request.app.state, "flask_manager", None)
     flask_status = "up" if manager is not None and await manager.is_ready() else "down"
     agents = getattr(request.app.state, 'orchestrator', None)
+    if flask_status == 'up' and getattr(request.app.state, 'settings_required', False):
+        return JSONResponse(content={'status': 'settings_required', 'flask': 'up'})
     ready = flask_status == 'up' and agents is not None and agents.ready
     return JSONResponse(
         status_code=200 if ready else 503,
