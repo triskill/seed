@@ -44,6 +44,11 @@ make check-play-artifact # inspect an existing ARM64 beta AAB
 ```
 
 Use `PLAY_ARTIFACT=/path/to/app.apk` and `PLAY_ABI=x86_64` for explicit alternatives.
+Both Make checks verify the bundled Pi modules, helper binaries, backend patches
+and tool notices against this checkout. Rebuild the runtime before release if
+its Pi runner is stale. For a native inventory only, run
+`python3 scripts/check-play-artifact.py <artifact> --expected-abi arm64-v8a`
+without `--verify-payload`.
 Licensing, signing, policy eligibility, privacy and actual release-device acceptance
 remain gates; unsigned bundles and draft listing materials are not publication approval.
 

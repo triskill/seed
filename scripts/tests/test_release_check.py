@@ -30,7 +30,7 @@ class ReleaseCheckTests(unittest.TestCase):
         result, trace = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(trace[0], 'build')
-        self.assertEqual(json.loads(trace[1]), ['scripts/check-play-artifact.py', BUNDLE, '--expected-abi', 'test abi'])
+        self.assertEqual(json.loads(trace[1]), ['scripts/check-play-artifact.py', BUNDLE, '--expected-abi', 'test abi', '--verify-payload'])
 
     def test_build_failure_prevents_inspection(self):
         result, trace = self.run_gate(build_exit=9)
