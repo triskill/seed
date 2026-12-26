@@ -296,6 +296,15 @@ def pi_env_for_role(
     return env
 
 
+class PiConfigurationError(RuntimeError):
+    """Known Pi preflight configuration rejection; never retains raw diagnostics."""
+
+    message = 'Configure a provider login and select a model in Settings before chatting.'
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
+
 class Orchestrator:
     """Owns the two `pi` subprocesses and routes events to chat clients.
 
@@ -607,6 +616,7 @@ class Orchestrator:
                         Failure.THINKING_REQUIRED.message,
                         'Selected model rejected the request (context/output limit). Choose another model or reduce its max output.',
                         'Model request failed. Check the selected provider and model.',
+                        PiConfigurationError.message,
                     ) else 'Assistant request failed.')
                 else:
                     safe[key] = _safe_text(event[key])
@@ -672,6 +682,16 @@ class Orchestrator:
     async def _rpc(runner: PiRunner, command: dict) -> dict:
         response = await runner.rpc_request(command)
         if response.get("success") is not True:
+            # Pi 0.84.2 auth-guidance preflight messages. Inspect only a bounded
+            # prefix; never retain/relay the provider name, guidance or body.
+            error = response.get('error')
+            prefix = error[:512] if isinstance(error, str) else ''
+            if (command.get('type') == 'prompt' and response.get('success') is False
+                    and response.get('command') == 'prompt'
+                    and (prefix.startswith('No model selected.\n\n')
+                         or prefix.startswith('No models available. ')
+                         or re.match(r'No API key found for [^\r\n]{1,200}\.\n\n', prefix))):
+                raise PiConfigurationError()
             raise RuntimeError("pi command rejected")
         return response
 
