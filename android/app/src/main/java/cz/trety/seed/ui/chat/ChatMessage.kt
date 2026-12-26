@@ -82,7 +82,16 @@ sealed class ChatMessage {
         val source: String?,
         override val id: String = "task:$taskId",
         override val timestamp: Long = Companion.now(),
-    ) : ChatMessage()
+    ) : ChatMessage() {
+        /** Outcome source is provenance, never the role that performed the task. */
+        val heading: String
+            get() = when (status) {
+                "pending", "running", "completed", "failed", "interrupted" -> "Worker task $status"
+                "cancel_pending" -> "Worker task stopping"
+                "cancelled" -> "Worker task stopped"
+                else -> "Worker task"
+            }
+    }
 
     /** Orchestrator-level event. */
     data class System(

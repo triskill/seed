@@ -49,7 +49,7 @@ fun MessageBubble(
 ) {
     when (message) {
         is ChatMessage.Task -> Card(modifier = modifier.fillMaxWidth().padding(8.dp)) {
-            Text("Task ${message.status}", modifier = Modifier.padding(8.dp))
+            Text(message.heading, modifier = Modifier.padding(8.dp))
             message.summary?.let { Text(it, modifier = Modifier.padding(8.dp)) }
         }
         is ChatMessage.User ->

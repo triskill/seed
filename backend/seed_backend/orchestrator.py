@@ -52,6 +52,7 @@ from seed_backend.middleman import extract_dispatch
 from seed_backend.pi_runner import PiRunner
 from seed_backend.process_env import PI_CREDENTIAL_ENV_VARS, SEED_CAPABILITY_ENV
 from seed_backend.provider_allowlist import credential_env_for
+from seed_backend.provider_failures import Failure, SAFE_FAILURE_MESSAGES, failure_from_event
 from seed_backend.pi_settings import agent_dir
 from seed_backend.task_store import TaskStore
 
@@ -370,6 +371,7 @@ class Orchestrator:
         self._abort_task: asyncio.Task | None = None
         self._last_progress_at = 0.0
         self._last_progress = ""
+        self._worker_failure = None
         self._last_agent_error = False
         self._last_agent_text = ""
         self._agent_ended = False
@@ -562,6 +564,10 @@ class Orchestrator:
             if outcome is None and self.task_status['status'] in ('completed', 'failed', 'cancelled', 'interrupted'):
                 outcome = {'type': 'task_outcome', 'taskId': self.task_status['taskId'],
                            'status': self.task_status['status'], 'source': 'backend'}
+                reason = self.task_status.get('summary')
+                if (self.task_status['status'] == 'failed' and isinstance(reason, str)
+                        and reason in SAFE_FAILURE_MESSAGES):
+                    outcome['summary'] = reason
             if outcome:
                 gap['outcome'] = {k: v for k, v in outcome.items() if k not in ('eventId', 'generationId')}
         return gap
@@ -598,6 +604,7 @@ class Orchestrator:
             if key in event:
                 if kind == 'error' and key == 'message':
                     safe[key] = (event[key] if event[key] in (
+                        Failure.THINKING_REQUIRED.message,
                         'Selected model rejected the request (context/output limit). Choose another model or reduce its max output.',
                         'Model request failed. Check the selected provider and model.',
                     ) else 'Assistant request failed.')
@@ -675,6 +682,9 @@ class Orchestrator:
     async def _status(self, status: str, summary: str | None = None) -> None:
         if self.task_status is None or self.task_status['taskId'] in self._terminal_tasks:
             return
+        # Filter before persistence, status broadcasts and reconnect snapshots.
+        if status == 'failed' and (not isinstance(summary, str) or summary not in SAFE_FAILURE_MESSAGES):
+            summary = 'Task failed'
         self.task_status = {"type": "task_status", "taskId": self.task_status["taskId"], "status": status}
         if summary:
             self.task_status["summary"] = _safe_text(summary)
@@ -682,11 +692,12 @@ class Orchestrator:
             self.task_store.save(self.task_status)
         await self._broadcast(dict(self.task_status))
         if status in ('completed', 'failed', 'cancelled', 'interrupted'):
+            self._worker_failure = None
             task_id = self.task_status['taskId']
             if task_id not in self._terminal_tasks:
                 self._terminal_tasks.add(task_id)
                 self._pending_outcome = {'type': 'task_outcome', 'taskId': task_id, 'status': status,
-                                         'summary': {'completed': 'Task complete', 'failed': 'Task failed', 'cancelled': 'Task stopped', 'interrupted': 'Task interrupted'}[status]}
+                                         'summary': {'completed': 'Task complete', 'failed': summary, 'cancelled': 'Task stopped', 'interrupted': 'Task interrupted'}[status]}
                 if status != 'completed':
                     await self._emit_outcome('backend')
 
@@ -840,18 +851,12 @@ class Orchestrator:
                                 if final.strip():
                                     self._pending_outcome['summary'] = _safe_text(final.strip())
                                     await self._emit_outcome('middleman')
-                        errors = [m.get("errorMessage", "") for m in wire.get("messages", [])
-                                  if isinstance(m, dict) and m.get("role") == "assistant"
-                                  and m.get("stopReason") == "error"]
-                        if errors:
-                            diagnostic = " ".join(str(error).lower() for error in errors)
-                            middleman_failure = (
-                                "Selected model rejected the request (context/output limit). Choose another model or reduce its max output."
-                                if "context length" in diagnostic or "max_tokens" in diagnostic
-                                else "Model request failed. Check the selected provider and model."
-                            )
-                        else:
-                            middleman_failure = None
+                        failure = failure_from_event(wire)
+                        middleman_failure = ({
+                            Failure.THINKING_REQUIRED: Failure.THINKING_REQUIRED.message,
+                            Failure.CONTEXT_LIMIT: 'Selected model rejected the request (context/output limit). Choose another model or reduce its max output.',
+                        }.get(failure, 'Model request failed. Check the selected provider and model.')
+                            if failure is not None else None)
                         if not wire.get("willRetry") and middleman_failure:
                             await self._broadcast({"type": "error", "message": middleman_failure})
                             middleman_failure = None
@@ -935,6 +940,7 @@ class Orchestrator:
             await self._status("failed", "Invalid dispatch")
             return
         self.task_status = {"type": "task_status", "taskId": uuid.uuid4().hex, "status": "pending"}
+        self._worker_failure = None
         self._worker_report = ""
         self._worker_text = ""
         self._cancel_requested = False
@@ -997,6 +1003,9 @@ class Orchestrator:
                     pi_event = {}
                 if not isinstance(pi_event, dict):
                     pi_event = {}
+                failure = failure_from_event(pi_event)
+                if failure is not None:
+                    self._worker_failure = failure
                 if pi_event.get("type") == "response":
                     if pi_event.get("success") is False and not self._cancel_requested:
                         await self._status("failed", "Worker could not start the task")
@@ -1004,6 +1013,8 @@ class Orchestrator:
                     continue
                 if pi_event.get("type") == "agent_end":
                     self._worker_retry_pending = bool(pi_event.get("willRetry", False))
+                    if self._worker_retry_pending:
+                        self._worker_failure = None
                     self._agent_ended = not self._worker_retry_pending
                     # agent_end is a turn boundary, not a task boundary: queued
                     # follow-ups or retries may still be processed before settlement.
@@ -1054,9 +1065,13 @@ class Orchestrator:
         self._worker_blocked = True
         await self._broadcast({'type': 'role_health', 'role': 'worker', 'status': 'unavailable'})
         if self._active:
-            await self._status("cancelled" if self._cancel_requested else "failed", None if self._cancel_requested else "Worker exited")
+            reason = self._worker_failure.message if self._worker_failure is not None else None
+            await self._status("cancelled" if self._cancel_requested else "failed",
+                               None if self._cancel_requested else (reason or "Worker exited"))
             if not self._cancel_requested:
-                await self._report_to_middleman("Worker exited before completing the task")
+                await self._report_to_middleman(
+                    f"Worker exited before completing the task: {reason} Report this reason without provider diagnostics."
+                    if reason is not None else "Worker exited before completing the task")
         self._schedule_recovery('worker')
 
     def _schedule_recovery(self, role: str) -> None:
@@ -1175,8 +1190,9 @@ class Orchestrator:
         if self._cancel_requested:
             await self._status("cancelled")
         elif self._last_agent_error or not self._agent_ended or not (self._worker_report or parse_task_done(self._last_agent_text) is not None):
-            await self._status("failed", "Worker failed")
-            await self._report_to_middleman(f"Worker task {self.task_status['taskId']} failed. Explain the failure to the user without provider diagnostics.")
+            reason = (self._worker_failure or Failure.INCOMPLETE).message
+            await self._status("failed", reason)
+            await self._report_to_middleman(f"Worker task {self.task_status['taskId']} failed: {reason} Report this reason to the user; do not infer another cause or expose provider diagnostics.")
         else:
             summary = self._worker_report or parse_task_done(self._last_agent_text) or "Task complete"
             await self._status("completed", summary)

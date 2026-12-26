@@ -4,7 +4,7 @@ import java.io.File
 
 /** APK-owned recovery code only; never re-extract the rootfs or touch user workspaces. */
 object BackendPatchInstaller {
-    private val modules = listOf("orchestrator.py", "pi_runner.py", "service.py")
+    private val modules = listOf("provider_failures.py", "orchestrator.py", "pi_runner.py", "service.py")
     fun install(rootfs: File, readModule: (String) -> ByteArray) {
         val content = modules.associateWith { name -> readModule(name).also {
             require(it.isNotEmpty() && it.size <= 512 * 1024) { "Invalid backend patch asset" }
