@@ -31,6 +31,8 @@ import cz.trety.seed.runtime.RuntimeBinder
 import cz.trety.seed.runtime.RuntimeService
 import cz.trety.seed.runtime.SeedTerminalManager
 import cz.trety.seed.runtime.RuntimeStartupGate
+import cz.trety.seed.runtime.RuntimeStartAdmission
+import cz.trety.seed.runtime.runtimeStartAdmission
 import cz.trety.seed.runtime.StartRuntimeScreen
 import cz.trety.seed.runtime.StartupDestination
 import cz.trety.seed.runtime.resolveStartupDestination
@@ -234,17 +236,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startAndBindRuntime(maintenance: Boolean = false) {
-        if (
-            activityDestroyed ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
-            frameworkBindingRegistered ||
-            acceptedBinding
-        ) {
-            return
-        }
+        val admission = runtimeStartAdmission(
+            lifecycleStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+            activityDestroyed = activityDestroyed,
+            bindingPresent = frameworkBindingRegistered || acceptedBinding,
+            requestedMaintenance = maintenance,
+        )
+        if (admission == RuntimeStartAdmission.IGNORE) return
 
-        clearRuntimeBinder()
-        runtimeHealth.value = HealthState.Unknown
+        if (admission == RuntimeStartAdmission.START_AND_BIND) {
+            clearRuntimeBinder()
+            runtimeHealth.value = HealthState.Unknown
+        }
         val serviceIntent = Intent(this, RuntimeService::class.java)
         if (maintenance) serviceIntent.action = RuntimeService.ACTION_MAINTENANCE
 
@@ -256,6 +259,10 @@ class MainActivity : ComponentActivity() {
                 publishRuntimeError(R.string.runtime_service_start_failed)
                 return
             }
+
+            // Existing maintenance/normal bindings keep their binder and observers.
+            // A normal start intent alone admits runtime startup after extraction.
+            if (admission == RuntimeStartAdmission.START_ONLY) return
 
             acceptedBinding = false
             val connection = newRuntimeConnection()
